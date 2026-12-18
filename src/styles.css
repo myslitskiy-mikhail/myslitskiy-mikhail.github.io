@@ -776,7 +776,7 @@ em {
   margin: 24px 0 0;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  -webkit-text-stroke: clamp(1px, 0.15vw, 2px) var(--ink);
+  -webkit-text-stroke: clamp(1px, 0.15vw, 2px) rgba(245, 245, 242, 0.4);
   font-family: var(--serif);
   font-weight: 400;
   font-size: clamp(84px, 18vw, 240px);
@@ -851,6 +851,7 @@ em {
   .tools-groups { grid-template-columns: 1fr; gap: 40px; }
   .layout-feature .cover, .layout-tall .cover, .layout-offset .cover, .layout-wide .cover { min-height: 280px; }
   .contact footer { flex-direction: column; }
+  .footer-note { display: none; }
 }
 
 @media (max-width: 520px) {

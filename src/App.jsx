@@ -448,6 +448,7 @@ let scrollToken = 0;
 let scrollFrame = 0;
 let stopScroll = null;
 let wheelTarget = 0;
+let wheelExpect = 0;
 let wheelFrame = 0;
 let wheelDriving = false;
 
@@ -455,6 +456,7 @@ function stopWheelGlide() {
   if (wheelFrame) cancelAnimationFrame(wheelFrame);
   wheelFrame = 0;
   wheelTarget = window.scrollY;
+  wheelExpect = window.scrollY;
 }
 
 function maxPageScroll() {
@@ -468,13 +470,16 @@ function glideWheel() {
   const delta = wheelTarget - current;
   if (Math.abs(delta) < 0.5) {
     wheelDriving = true;
+    wheelExpect = wheelTarget;
     window.scrollTo(0, wheelTarget);
     wheelDriving = false;
     wheelFrame = 0;
     return;
   }
+  const next = current + delta * 0.04;
+  wheelExpect = next;
   wheelDriving = true;
-  window.scrollTo(0, current + delta * 0.07);
+  window.scrollTo(0, next);
   wheelDriving = false;
   wheelFrame = requestAnimationFrame(glideWheel);
 }
@@ -835,7 +840,12 @@ export default function App() {
     ticker = requestAnimationFrame(tick);
 
     const syncWheel = () => {
-      if (!wheelDriving && !wheelFrame) wheelTarget = window.scrollY;
+      if (wheelDriving) return;
+      if (wheelFrame && Math.abs(window.scrollY - wheelExpect) > 1) {
+        stopWheelGlide();
+        return;
+      }
+      if (!wheelFrame) wheelTarget = window.scrollY;
     };
     const trackWheel = () => {
       if (reduce.matches) {
@@ -1092,6 +1102,7 @@ export default function App() {
           </p>
           <footer>
             <span>© 2026 Mikhail Myslitskiy</span>
+            <span className="footer-note">Designed with curiosity and intention.</span>
           </footer>
         </section>
       </main>
