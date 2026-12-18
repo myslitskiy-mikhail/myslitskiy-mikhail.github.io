@@ -294,6 +294,18 @@ function GlassMark() {
     let turn = 0;
     let last = performance.now();
     let visible = true;
+    let fingerDown = false;
+    let resumeAt = 0;
+    const hold = () => {
+      fingerDown = true;
+      resumeAt = performance.now() + 700;
+    };
+    const release = () => {
+      fingerDown = false;
+    };
+    window.addEventListener("touchstart", hold, { passive: true });
+    window.addEventListener("touchend", release, { passive: true });
+    window.addEventListener("touchcancel", release, { passive: true });
     const visibility = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
     });
@@ -310,7 +322,15 @@ function GlassMark() {
         return;
       }
       const dt = Math.min(0.05, (now - last) / 1000);
-      if (phone() && dt < 1 / 30) return;
+      if (phone()) {
+        const holding = fingerDown && now < resumeAt;
+        const faded = wrap.style.opacity;
+        const fadedOut = faded !== "" && Number(faded) < 0.02;
+        if (holding || dt < (fadedOut ? 0.12 : 1 / 30)) {
+          if (holding) last = now;
+          return;
+        }
+      }
       last = now;
       if (!reduce) turn += dt * 0.26;
       group.rotation.x = 0;
@@ -323,6 +343,9 @@ function GlassMark() {
     return () => {
       alive = false;
       cancelAnimationFrame(frame);
+      window.removeEventListener("touchstart", hold);
+      window.removeEventListener("touchend", release);
+      window.removeEventListener("touchcancel", release);
       visibility.disconnect();
       observer.disconnect();
       geometries.forEach((geometry) => geometry.dispose());
@@ -460,7 +483,6 @@ function smoothScrollTo(top, glide = false) {
 }
 
 export default function App() {
-  const [navAway, setNavAway] = useState(false);
 
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -472,6 +494,7 @@ export default function App() {
     const mark = document.querySelector(".mark-scene");
     const chapters = [...document.querySelectorAll(".story-copy")];
     const sticky = stage?.querySelector(".stage-sticky");
+    const topbar = document.querySelector(".topbar");
     const work = document.querySelector(".work");
     const workGrid = work?.querySelector(".work-grid");
     if (stage) stage.style.height = "";
@@ -533,10 +556,16 @@ export default function App() {
     let marqueeDistance = 0;
     let stageTop = 0;
     let stageHeight = 0;
+    let heroHeight = 0;
+    const chapterHeights = [];
     const mobileLayout = { modelH: 160, textH: 160, marqueeH: 0, stickyH: 0, stickyW: 0 };
     const measureMobile = () => {
       stageTop = stage?.offsetTop || 0;
       stageHeight = stage?.offsetHeight || 0;
+      heroHeight = heroCopy?.offsetHeight || 0;
+      chapters.forEach((chapter, index) => {
+        chapterHeights[index] = chapter.offsetHeight || 0;
+      });
       mobileLayout.modelH = mark?.offsetHeight || 160;
       mobileLayout.textH = Math.max(160, ...chapters.map((chapter) => chapter.offsetHeight || 0));
       mobileLayout.marqueeH = marquee?.offsetHeight || 0;
@@ -549,9 +578,9 @@ export default function App() {
     const apply = () => {
       frame = 0;
       const away = window.scrollY > 32;
-      setNavAway((value) => (value === away ? value : away));
+      if (topbar && topbar.classList.contains("is-away") !== away) topbar.classList.toggle("is-away", away);
       if (reduce.matches || !stage) return;
-      const total = stageHeight - window.innerHeight;
+      const total = stageHeight - (mobileLayout.stickyH || window.innerHeight);
       const passed = clamp(window.scrollY - stageTop, 0, Math.max(total, 1));
       const next = total > 0 ? passed / total : 0;
       const setStyle = (element, property, value) => {
@@ -562,9 +591,9 @@ export default function App() {
       const heroFade = phase(next, wide ? 0.04 : 0.03, wide ? 0.2 : 0.09);
       setStyle(heroCopy, "opacity", String(1 - heroFade));
       setStyle(heroCopy, "filter", !wide || heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`);
-      setStyle(heroCopy, "transform", `translate3d(-50%, calc(-54% + ${-72 * heroFade}px), 0) scale(${1 - 0.08 * heroFade})`);
+      const heroY = -heroHeight * 0.54 - 72 * heroFade;
+      setStyle(heroCopy, "transform", `translate3d(-50%, ${heroY.toFixed(2)}px, 0px) scale(${Number((1 - 0.08 * heroFade).toFixed(3))})`);
       setStyle(heroCopy, "pointerEvents", heroFade > 0.92 ? "none" : "auto");
-      setStyle(heroCopy, "visibility", heroFade > 0.98 ? "hidden" : "visible");
       setStyle(marquee, "opacity", String(1 - heroFade));
       setStyle(marquee, "transform", `translate3d(0, ${18 * heroFade}px, 0)`);
 
@@ -632,15 +661,16 @@ export default function App() {
         const slot = wide
           ? slots[index]
           : mobileSlot || { left: "50%", right: "auto", tx: "-50%", top: "42%", width: "min(640px, calc(100% - 40px))", align: "center" };
-        setStyle(chapter, "opacity", String(opacity));
-        setStyle(chapter, "visibility", opacity < 0.012 ? "hidden" : "visible");
+        setStyle(chapter, "opacity", opacity.toFixed(3));
         setStyle(chapter, "filter", blur < 0.3 ? "none" : `blur(${blur}px)`);
         setStyle(chapter, "left", slot.left);
         setStyle(chapter, "right", slot.right);
         setStyle(chapter, "top", slot.top);
         setStyle(chapter, "width", slot.width);
         setStyle(chapter, "textAlign", slot.align);
-        setStyle(chapter, "transform", `translate3d(${slot.tx}, calc(-50% + ${shift}px), 0) scale(${scale})`);
+        const chapterY = shift - (chapterHeights[index] || 0) / 2;
+        const tx = slot.tx === "-50%" ? "-50%" : "0px";
+        setStyle(chapter, "transform", `translate3d(${tx}, ${chapterY.toFixed(2)}px, 0px) scale(${Number(scale.toFixed(3))})`);
       });
     };
 
@@ -741,7 +771,7 @@ export default function App() {
   return (
     <>
       <div className="grid" />
-      <header className={`topbar${navAway ? " is-away" : ""}`}>
+      <header className="topbar">
         <div className="logo-slot">
           <a
             className="logo"
