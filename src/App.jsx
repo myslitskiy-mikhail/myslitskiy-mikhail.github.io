@@ -299,19 +299,6 @@ function GlassMark() {
     });
     visibility.observe(wrap);
     let alive = true;
-    let scrolling = false;
-    let scrollTimer = 0;
-    const markScrolling = () => {
-      if (!compact) return;
-      scrolling = true;
-      window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(() => {
-        scrolling = false;
-        last = performance.now();
-      }, 160);
-    };
-    window.addEventListener("scroll", markScrolling, { passive: true });
-    window.addEventListener("touchmove", markScrolling, { passive: true });
     renderer.compileAsync(scene, camera).then(() => {
       if (!alive) return;
       renderer.render(scene, camera);
@@ -319,13 +306,14 @@ function GlassMark() {
     const loop = (now) => {
       frame = requestAnimationFrame(loop);
       const faded = wrap.style.opacity;
-      const hidden = document.hidden || !visible || scrolling || (faded !== "" && Number(faded) < 0.02);
-      if (hidden) {
+      const fadedOut = faded !== "" && Number(faded) < 0.02;
+      if (document.hidden || !visible) {
         last = now;
         return;
       }
       const dt = Math.min(0.05, (now - last) / 1000);
-      if (phone() && dt < 1 / 30) return;
+      const minDt = phone() ? (fadedOut ? 0.12 : 1 / 30) : 0;
+      if (minDt && dt < minDt) return;
       last = now;
       if (!reduce) turn += dt * 0.26;
       group.rotation.x = 0;
@@ -337,9 +325,6 @@ function GlassMark() {
 
     return () => {
       alive = false;
-      window.clearTimeout(scrollTimer);
-      window.removeEventListener("scroll", markScrolling);
-      window.removeEventListener("touchmove", markScrolling);
       cancelAnimationFrame(frame);
       visibility.disconnect();
       observer.disconnect();
