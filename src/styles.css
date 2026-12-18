@@ -16,7 +16,6 @@ html {
 }
 body {
   margin: 0;
-  overflow-x: clip;
   color: var(--ink);
   font-family: var(--sans);
   background-color: #06110c;
@@ -64,6 +63,8 @@ img, svg { display: block; }
   background:
     radial-gradient(7% 45% at 50% 45%, rgba(62, 224, 138, 0.16), rgba(12, 127, 64, 0.09) 45%, transparent 85%),
     radial-gradient(32% 48% at 50% 48%, rgba(12, 127, 64, 0.74), rgba(12, 127, 64, 0.2) 54%, transparent 80%);
+  -webkit-mask-image: linear-gradient(#000 0%, #000 68%, transparent 86%);
+  mask-image: linear-gradient(#000 0%, #000 68%, transparent 86%);
 }
 .expertise-glow {
   position: absolute;
@@ -79,7 +80,10 @@ img, svg { display: block; }
 
 .grid {
   position: fixed;
-  inset: 0;
+  top: 24px;
+  right: 24px;
+  bottom: 24px;
+  left: 24px;
   pointer-events: none;
   z-index: 1;
   background-image:
@@ -88,12 +92,12 @@ img, svg { display: block; }
   background-size: 140px 140px;
   mask-image: radial-gradient(circle at 50% 20%, #000 0%, transparent 78%);
 }
-main { position: relative; z-index: 2; }
+main { position: relative; z-index: 2; overflow-x: clip; }
 
 .topbar {
   position: fixed;
   z-index: 30;
-  top: 18px;
+  top: max(18px, env(safe-area-inset-top));
   left: 28px;
   right: 28px;
   display: grid;
@@ -215,7 +219,7 @@ main { position: relative; z-index: 2; }
   text-decoration: none;
   background: rgba(7, 12, 20, 0.25);
 }
-.rail-btn svg { width: 18px; height: 18px; }
+.rail-btn svg { width: 22px; height: 22px; }
 .in-mark { font-size: 15px; font-weight: 700; letter-spacing: -0.06em; line-height: 1; }
 .rail-btn.is-placeholder { opacity: 1; }
 .rail-btn:hover { background: rgba(255, 255, 255, 0.08); }
@@ -316,12 +320,16 @@ em {
   line-height: 1.45;
 }
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 46px;
   padding: 0 22px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.06);
   color: #fff;
+  text-decoration: none;
 }
 .btn svg, .card h3 svg { width: 14px; height: 14px; }
 .btn:hover { background: rgba(255, 255, 255, 0.12); }
@@ -758,19 +766,11 @@ em {
   .contact > p.fade-in.is-in { animation-delay: 0.32s; }
   .contact-links.fade-in.is-in { animation-delay: 0.42s; }
 }
-.contact-links { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin-top: 56px; }
-.contact-prompt { margin: 0 0 4px; color: var(--ink); font-size: 17px; line-height: 1.5; }
-.line-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  font-size: 18px;
-}
-.line-link svg { width: 18px; height: 18px; flex: none; }
-.line-link.is-placeholder { text-decoration: none; color: var(--accent); }
+.contact-links { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin-top: 56px; }
+.contact-prompt { margin: 0; color: var(--ink); font-size: 17px; line-height: 1.5; }
+.contact-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.contact-actions .btn { gap: 8px; }
+.contact-actions .btn svg { width: 20px; height: 20px; }
 .contact .wordmark {
   max-width: none;
   margin: 24px 0 0;
@@ -806,23 +806,21 @@ em {
   .topbar-cta svg,
   .logo-slot-size svg { width: 12px; height: 12px; }
   .rail { display: none; }
+  .marquee-logo { padding-left: 34px; padding-right: 34px; }
   .stage { isolation: isolate; overflow: clip; }
-  .stage-hero {
-    position: relative;
-    z-index: 1;
-    margin-bottom: 0;
-    pointer-events: auto;
-  }
+  .stage-hero { overflow: hidden; }
   .stage-sticky { z-index: -1; overflow: visible; }
+  .story-light {
+    -webkit-mask-image: linear-gradient(#000 0%, #000 96%, transparent 100%);
+    mask-image: linear-gradient(#000 0%, #000 96%, transparent 100%);
+  }
   .home-glow { top: -10svh; height: 120svh; }
-  .story-light { inset: 0; }
   .hero-copy {
     width: calc(100% - 40px);
-    transform: translate(-50%, -54%);
-    will-change: auto;
+    will-change: transform, opacity, filter;
   }
-  .story-copy { will-change: auto; }
-  .mark-scene { width: min(280px, 78vw); height: 160px; }
+  .story-copy { top: 27%; width: calc(100% - 48px); will-change: transform, opacity, filter; }
+  .mark-scene { width: 230px; height: 180px; }
   .stage-sticky,
   .work-head, .about-grid, .approach-top, .approach-stage, .impact-grid, .work-grid {
     grid-template-columns: 1fr;

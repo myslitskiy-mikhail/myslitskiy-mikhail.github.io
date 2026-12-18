@@ -122,7 +122,7 @@ function GlassMark() {
     const phoneQuery = window.matchMedia("(max-width: 900px)");
     const phone = () => phoneQuery.matches;
     const compact = phone();
-    const pixelRatio = () => Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 3);
+    const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 3);
     const renderer = new THREE.WebGLRenderer({
       alpha: true,
       antialias: true,
@@ -266,11 +266,11 @@ function GlassMark() {
     let lastH = 0;
     let lastRatio = 0;
     const fit = () => {
-      const rect = wrap.getBoundingClientRect();
-      const width = Math.round(rect.width);
-      const height = Math.round(rect.height);
+      const width = Math.round(wrap.clientWidth);
+      const height = Math.round(wrap.clientHeight);
       const ratio = pixelRatio();
       if (width < 1 || height < 1) return;
+      if (compact && lastW > 0 && width === lastW) return;
       if (width === lastW && height === lastH && ratio === lastRatio) return;
       lastW = width;
       lastH = height;
@@ -293,45 +293,75 @@ function GlassMark() {
     let frame = 0;
     let turn = 0;
     let last = performance.now();
-    let visible = true;
+    let alive = true;
+    let phoneSeen = false;
+    let spinFrame = 0;
+    const shouldSpin = () => alive && phone() && phoneSeen && window.scrollY > 8 && !document.hidden && !reduce;
+    const spin = (now) => {
+      if (!shouldSpin()) {
+        spinFrame = 0;
+        return;
+      }
+      spinFrame = requestAnimationFrame(spin);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      group.rotation.x = 0;
+      group.rotation.z = 0;
+      turn += dt * 0.26;
+      group.rotation.y = turn;
+      renderer.render(scene, camera);
+    };
+    const wakeSpin = () => {
+      if (shouldSpin() && !spinFrame) spinFrame = requestAnimationFrame(spin);
+    };
+    const onMode = () => {
+      if (phone()) {
+        wakeSpin();
+        return;
+      }
+      if (!frame) frame = requestAnimationFrame(loop);
+    };
     const visibility = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
+      phoneSeen = entry.isIntersecting;
+      wakeSpin();
     });
     visibility.observe(wrap);
-    let alive = true;
+    window.addEventListener("scroll", wakeSpin, { passive: true });
+    window.addEventListener("resize", onMode);
     renderer.compileAsync(scene, camera).then(() => {
       if (!alive) return;
       renderer.render(scene, camera);
     });
     const loop = (now) => {
+      if (!alive) return;
+      if (phone()) {
+        frame = 0;
+        wakeSpin();
+        return;
+      }
       frame = requestAnimationFrame(loop);
-      if (document.hidden || !visible) {
+      if (document.hidden) {
         last = now;
         return;
       }
       const dt = Math.min(0.05, (now - last) / 1000);
-      if (phone()) {
-        const faded = wrap.style.opacity;
-        const fadedOut = faded !== "" && Number(faded) < 0.02;
-        if (fadedOut && dt < 0.12) return;
-      }
       last = now;
       group.rotation.x = 0;
       group.rotation.z = 0;
       if (!reduce) {
-        if (phone()) group.rotation.y = window.scrollY * 0.0018;
-        else {
-          turn += dt * 0.26;
-          group.rotation.y = turn;
-        }
+        turn += dt * 0.26;
+        group.rotation.y = turn;
       }
       renderer.render(scene, camera);
     };
-    frame = requestAnimationFrame(loop);
+    if (!phone()) frame = requestAnimationFrame(loop);
 
     return () => {
       alive = false;
       cancelAnimationFrame(frame);
+      if (spinFrame) cancelAnimationFrame(spinFrame);
+      window.removeEventListener("scroll", wakeSpin);
+      window.removeEventListener("resize", onMode);
       visibility.disconnect();
       observer.disconnect();
       geometries.forEach((geometry) => geometry.dispose());
@@ -567,10 +597,10 @@ export default function App() {
       [0.82, 0.92, 1.05, 1.2],
     ];
     const phoneRanges = [
-      [-0.04, 0, 0.21, 0.26],
-      [0.21, 0.26, 0.49, 0.54],
-      [0.49, 0.54, 0.77, 0.82],
-      [0.77, 0.82, 1.05, 1.2],
+      [0.14, 0.23, 0.32, 0.4],
+      [0.38, 0.46, 0.56, 0.64],
+      [0.62, 0.7, 0.79, 0.86],
+      [0.84, 0.91, 0.97, 1],
     ];
     const markKeys = [
       { at: 0, x: 0.5, y: 0.72 },
@@ -604,7 +634,7 @@ export default function App() {
     let heroHeight = 0;
     let heroScreenH = 0;
     const chapterHeights = [];
-    const mobileLayout = { modelH: 160, textH: 160, marqueeH: 0, stickyH: 0, stickyW: 0 };
+    const mobileLayout = { modelH: 160, textH: 160, marqueeH: 0, stickyH: 0, stickyW: 0, viewH: 0 };
     const measureMobile = () => {
       stageTop = stage?.offsetTop || 0;
       stageHeight = stage?.offsetHeight || 0;
@@ -620,11 +650,33 @@ export default function App() {
       heroScreenH = stage?.querySelector(".stage-hero")?.offsetHeight || 0;
       marqueeDistance = document.querySelector(".marquee-set")?.offsetWidth || 0;
     };
+    const heroScreen = stage?.querySelector(".stage-hero");
+    let lockedWidth = -1;
+    const lockPhoneScreen = () => {
+      if (!stage || !heroScreen || !sticky) return;
+      if (reduce.matches || window.innerWidth > 900) {
+        stage.style.height = "";
+        heroScreen.style.height = "";
+        heroScreen.style.marginBottom = "";
+        sticky.style.height = "";
+        lockedWidth = -1;
+        return;
+      }
+      if (lockedWidth === window.innerWidth) return;
+      lockedWidth = window.innerWidth;
+      const screen = Math.round(window.visualViewport?.height || window.innerHeight);
+      const lift = 16;
+      mobileLayout.viewH = screen;
+      stage.style.height = `${Math.round(screen * 7.6)}px`;
+      heroScreen.style.height = `${screen - lift}px`;
+      heroScreen.style.marginBottom = `-${screen - lift}px`;
+      sticky.style.height = `${screen - lift}px`;
+    };
+    lockPhoneScreen();
     measureMobile();
 
     const scrollTop = () => window.visualViewport?.pageTop ?? window.scrollY;
     let viewportWidth = window.innerWidth;
-    let phoneHero = false;
 
     const apply = () => {
       frame = 0;
@@ -640,25 +692,22 @@ export default function App() {
       };
 
       const wide = window.innerWidth > 900;
-      let progress = next;
+      const progress = wide ? next : mobileShown;
       if (!wide) {
-        if (!phoneHero) {
-          phoneHero = true;
-          const clear = (el) => {
-            if (!el) return;
-            ["opacity", "filter", "transform", "pointerEvents"].forEach((prop) => {
-              el.style[prop] = "";
-            });
-          };
-          [heroCopy, marquee, glow].forEach(clear);
-        }
-        const stickyH = mobileLayout.stickyH || window.innerHeight;
-        const storyTotal = Math.max(stageHeight - heroScreenH - stickyH, 1);
-        progress = clamp(top - stageTop - heroScreenH, 0, storyTotal) / storyTotal;
-        setStyle(light, "opacity", "0.78");
-        setStyle(mark, "opacity", "1");
+        const heroFade = phase(progress, 0.025, 0.14);
+        setStyle(heroCopy, "opacity", String(1 - heroFade));
+        setStyle(heroCopy, "filter", heroFade < 0.02 ? "none" : `blur(${(6 * heroFade).toFixed(2)}px)`);
+        const heroY = -heroHeight * 0.5 - 100 * heroFade;
+        setStyle(heroCopy, "transform", `translate3d(-50%, ${heroY.toFixed(2)}px, 0px) scale(${(1 - 0.1 * heroFade).toFixed(3)})`);
+        setStyle(heroCopy, "pointerEvents", heroFade > 0.92 ? "none" : "auto");
+        setStyle(marquee, "opacity", String(1 - heroFade));
+        setStyle(marquee, "transform", `translate3d(0, ${(16 * heroFade).toFixed(2)}px, 0)`);
+        setStyle(glow, "opacity", String(1 - phase(progress, 0.08, 0.28)));
+        const modelIn = phase(progress, 0, 0.22);
+        const lightIn = phase(progress, 0.06, 0.24) * (1 - phase(progress, 0.91, 1));
+        setStyle(light, "opacity", String(0.72 * lightIn));
+        setStyle(mark, "opacity", String(modelIn));
       } else {
-        phoneHero = false;
         const heroFade = phase(next, 0.04, 0.2);
         setStyle(heroCopy, "opacity", String(1 - heroFade));
         setStyle(heroCopy, "filter", heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`);
@@ -669,7 +718,8 @@ export default function App() {
         setStyle(marquee, "transform", `translate3d(0, ${18 * heroFade}px, 0)`);
         setStyle(glow, "opacity", String(1 - phase(next, 0.12, 0.34)));
         const presence = phase(next, 0.1, 0.28);
-        setStyle(light, "opacity", String(0.78 * presence));
+        const leave = 1 - phase(next, 0.9, 1);
+        setStyle(light, "opacity", String(0.78 * presence * leave));
         setStyle(mark, "opacity", String(phase(next, 0.12, 0.26)));
       }
 
@@ -688,37 +738,17 @@ export default function App() {
         slots[2] = { left: `${side}px`, right: "auto", tx: "0", top: "50%", width: `${textW}px`, align: "left" };
       }
       const markX = wide ? along(markKeys, "x", progress) : 0.5;
-      let markY = wide ? along(markKeys, "y", progress) : 0.5;
-      let mobileSlot = null;
-      if (!wide && sticky) {
-        const gap = 12;
-        const modelH = mobileLayout.modelH;
-        const textH = mobileLayout.textH;
-        const marqueeH = mobileLayout.marqueeH;
-        const header = 76;
-        const group = textH + gap + modelH;
-        const room = mobileLayout.stickyH - header - marqueeH;
-        const top = header + Math.max(12, (room - group) / 2);
-        const textCenter = top + textH / 2;
-        const modelCenter = top + textH + gap + modelH / 2;
-        markY = modelCenter / (mobileLayout.stickyH || 1);
-        setStyle(mark, "top", `${modelCenter}px`);
-        mobileSlot = {
-          left: "50%",
-          right: "auto",
-          tx: "-50%",
-          top: `${textCenter}px`,
-          width: "min(640px, calc(100% - 40px))",
-          align: "center",
-        };
-      } else {
-        setStyle(mark, "top", `${markY * 100}%`);
-      }
+      const markY = wide ? along(markKeys, "y", progress) : 0.68;
+      const basis = wide ? 0 : mobileLayout.viewH || mobileLayout.stickyH;
+      const modelIn = wide ? 1 : phase(progress, 0, 0.22);
+      setStyle(mark, "top", wide ? `${markY * 100}%` : `${(markY * basis).toFixed(2)}px`);
       setStyle(mark, "left", `${markX * 100}%`);
-      setStyle(mark, "transform", "translate(-50%, -50%)");
+      setStyle(mark, "transform", wide ? "translate(-50%, -50%)" : `translate(-50%, -50%) scale(${(0.04 + 0.96 * modelIn).toFixed(3)})`);
       setStyle(mark, "filter", "none");
       if (sticky) {
-        setStyle(light, "transform", `translate3d(${(markX - 0.5) * mobileLayout.stickyW}px, ${(markY - 0.5) * mobileLayout.stickyH}px, 0)`);
+        const translateX = (markX - 0.5) * mobileLayout.stickyW;
+        const translateY = (markY - (wide ? 0.5 : 0.458)) * (wide ? mobileLayout.stickyH : basis);
+        setStyle(light, "transform", `translate3d(${translateX.toFixed(2)}px, ${translateY.toFixed(2)}px, 0)`);
       }
 
       chapters.forEach((chapter, index) => {
@@ -726,14 +756,14 @@ export default function App() {
         const shown = phase(progress, startIn, endIn);
         const hidden = index === chapters.length - 1 ? 0 : phase(progress, startOut, endOut);
         const opacity = shown * (1 - hidden);
-        const shift = wide ? (1 - shown) * 48 - 64 * hidden : (1 - shown) * 12 - 14 * hidden;
-        const scale = wide ? 0.96 + 0.04 * shown - 0.03 * hidden : 1;
-        const blur = wide ? (1 - shown + hidden) * 6 : 0;
+        const shift = wide ? (1 - shown) * 48 - 64 * hidden : (1 - shown) * 64 - 80 * hidden;
+        const scale = wide ? 0.96 + 0.04 * shown - 0.03 * hidden : 0.94 + 0.06 * shown - 0.04 * hidden;
+        const blur = (1 - shown + hidden) * 6;
         const slot = wide
           ? slots[index]
-          : mobileSlot || { left: "50%", right: "auto", tx: "-50%", top: "42%", width: "min(640px, calc(100% - 40px))", align: "center" };
+          : { left: "50%", right: "auto", tx: "-50%", top: basis ? `${(0.27 * basis).toFixed(2)}px` : "27%", width: "calc(100% - 48px)", align: "center" };
         setStyle(chapter, "opacity", opacity.toFixed(3));
-        setStyle(chapter, "filter", blur < 0.3 ? "none" : `blur(${blur}px)`);
+        setStyle(chapter, "filter", blur < 0.3 ? "none" : `blur(${blur.toFixed(2)}px)`);
         setStyle(chapter, "left", slot.left);
         setStyle(chapter, "right", slot.right);
         setStyle(chapter, "top", slot.top);
@@ -746,12 +776,32 @@ export default function App() {
     };
 
     const onScroll = () => {
+      if (window.innerWidth <= 900) {
+        const stickyH = mobileLayout.stickyH || window.innerHeight;
+        const total = Math.max(stageHeight - stickyH, 1);
+        mobileTarget = clamp(scrollTop() - stageTop, 0, total) / total;
+        if (!dampFrame) dampFrame = requestAnimationFrame(dampMobile);
+        return;
+      }
       if (!frame) frame = requestAnimationFrame(apply);
+    };
+    let alive = true;
+    let mobileTarget = 0;
+    let mobileShown = 0;
+    let dampFrame = 0;
+    const dampMobile = () => {
+      dampFrame = 0;
+      if (!alive || window.innerWidth > 900) return;
+      mobileShown += (mobileTarget - mobileShown) * (1 - Math.exp(-8 / 60));
+      if (Math.abs(mobileShown - mobileTarget) < 0.0004) mobileShown = mobileTarget;
+      apply();
+      if (mobileShown !== mobileTarget) dampFrame = requestAnimationFrame(dampMobile);
     };
     const onResize = () => {
       const width = window.innerWidth;
       if (width <= 900 && width === viewportWidth) return;
       viewportWidth = width;
+      lockPhoneScreen();
       measureMobile();
       onScroll();
     };
@@ -760,9 +810,9 @@ export default function App() {
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
     reduce.addEventListener("change", onScroll);
-    let alive = true;
     document.fonts?.ready.then(() => {
       if (!alive) return;
+      lockPhoneScreen();
       measureMobile();
       onScroll();
     });
@@ -804,6 +854,7 @@ export default function App() {
       alive = false;
       cancelAnimationFrame(frame);
       cancelAnimationFrame(ticker);
+      if (dampFrame) cancelAnimationFrame(dampFrame);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("scroll", syncWheel);
       window.removeEventListener("resize", onResize);
@@ -1029,8 +1080,10 @@ export default function App() {
           </p>
           <div className="contact-links fade-in" id="reach">
             <p className="contact-prompt">Get in touch</p>
-            <ContactLine label="Email" href={contact.email ? `mailto:${contact.email}` : ""} icon={<IconMail />} />
-            <ContactLine label="LinkedIn" href={contact.linkedin} icon={<IconIn />} />
+            <div className="contact-actions">
+              <ContactLine label="Email" href={contact.email ? `mailto:${contact.email}` : ""} icon={<IconMail />} />
+              <ContactLine label="LinkedIn" href={contact.linkedin} icon={<IconIn />} />
+            </div>
           </div>
           <p className="wordmark line-reveal" aria-hidden="true">
             <span className="mask-line">
@@ -1039,7 +1092,6 @@ export default function App() {
           </p>
           <footer>
             <span>© 2026 Mikhail Myslitskiy</span>
-            <span>Designed with curiosity and intention.</span>
           </footer>
         </section>
       </main>
@@ -1066,14 +1118,14 @@ function ContactIcon({ label, href, children }) {
 function ContactLine({ label, href, icon }) {
   if (!href) {
     return (
-      <span className="line-link is-placeholder">
+      <span className="btn">
         {icon}
         {label}
       </span>
     );
   }
   return (
-    <a className="line-link" href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
+    <a className="btn" href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
       {icon}
       {label}
     </a>
