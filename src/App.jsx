@@ -50,27 +50,29 @@ const LOGO_MARK = [
   [0, 181],
 ];
 
-function chromeEnvironment() {
+function chromeEnvironment(width = 2048) {
   const canvas = document.createElement("canvas");
-  canvas.width = 2048;
-  canvas.height = 1024;
+  const height = width / 2;
+  const scale = width / 2048;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#0e261c";
-  ctx.fillRect(0, 0, 2048, 1024);
+  ctx.fillRect(0, 0, width, height);
 
-  const halo = ctx.createRadialGradient(1946, 400, 40, 1946, 400, 420);
+  const halo = ctx.createRadialGradient(1946 * scale, 400 * scale, 40 * scale, 1946 * scale, 400 * scale, 420 * scale);
   halo.addColorStop(0, "rgba(186, 224, 206, 0.7)");
   halo.addColorStop(0.35, "rgba(130, 186, 158, 0.32)");
   halo.addColorStop(1, "rgba(20, 50, 38, 0)");
   ctx.fillStyle = halo;
-  ctx.fillRect(1680, 120, 368, 560);
-  ctx.fillRect(0, 120, 120, 560);
+  ctx.fillRect(1680 * scale, 120 * scale, 368 * scale, 560 * scale);
+  ctx.fillRect(0, 120 * scale, 120 * scale, 560 * scale);
 
   ctx.save();
-  ctx.filter = "blur(36px)";
+  ctx.filter = `blur(${36 * scale}px)`;
   ctx.fillStyle = "#b7dcc8";
   ctx.beginPath();
-  ctx.roundRect(1780, 250, 268, 300, 36);
+  ctx.roundRect(1780 * scale, 250 * scale, 268 * scale, 300 * scale, 36 * scale);
   ctx.fill();
   ctx.restore();
 
@@ -119,7 +121,8 @@ function GlassMark() {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const phoneQuery = window.matchMedia("(max-width: 900px)");
     const phone = () => phoneQuery.matches;
-    const pixelRatio = () => Math.min(window.devicePixelRatio || 1, phone() ? 2 : 3);
+    const compact = phone();
+    const pixelRatio = () => Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 3);
     const renderer = new THREE.WebGLRenderer({
       alpha: true,
       antialias: true,
@@ -135,7 +138,7 @@ function GlassMark() {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(26, 1, 0.05, 40);
 
-    const equirect = chromeEnvironment();
+    const equirect = chromeEnvironment(compact ? 512 : 2048);
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envMap = pmrem.fromEquirectangular(equirect).texture;
     scene.environment = envMap;
@@ -146,7 +149,7 @@ function GlassMark() {
       bevelEnabled: true,
       bevelThickness: 7,
       bevelSize: 4.4,
-      bevelSegments: 18,
+      bevelSegments: compact ? 5 : 18,
       curveSegments: 1,
     };
     const extruded = new THREE.ExtrudeGeometry(logoShape(LOGO_MARK), extrude);
@@ -154,14 +157,21 @@ function GlassMark() {
     if (smooth !== extruded) extruded.dispose();
     smooth.computeVertexNormals();
     const geometries = [smooth];
-    const material = new THREE.MeshPhysicalMaterial({
-      color: "#c8edd8",
-      metalness: 1,
-      roughness: 0.1,
-      envMapIntensity: 1.15,
-      clearcoat: 0.28,
-      clearcoatRoughness: 0.2,
-    });
+    const material = compact
+      ? new THREE.MeshStandardMaterial({
+          color: "#c8edd8",
+          metalness: 1,
+          roughness: 0.18,
+          envMapIntensity: 1.05,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: "#c8edd8",
+          metalness: 1,
+          roughness: 0.1,
+          envMapIntensity: 1.15,
+          clearcoat: 0.28,
+          clearcoatRoughness: 0.2,
+        });
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace("void main() {", "varying vec3 vGrainPos;\nvoid main() {")
@@ -202,7 +212,7 @@ function GlassMark() {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <dithering_fragment>",
         `#include <dithering_fragment>
-         float grain = grainNoise(vGrainPos * 2.4) * 0.55 + grainNoise(vGrainPos * 5.2) * 0.45;
+         float grain = ${compact ? "grainNoise(vGrainPos * 3.2)" : "grainNoise(vGrainPos * 2.4) * 0.55 + grainNoise(vGrainPos * 5.2) * 0.45"};
          vec3 body = max(gl_FragColor.rgb, vec3(12.0, 42.0, 26.0) / 255.0);
          gl_FragColor.rgb = mix(gl_FragColor.rgb, body, 0.5);
          float luma = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -238,11 +248,17 @@ function GlassMark() {
     shadow.position.set(0, -size.y * fitted * 0.42, -0.42);
     scene.add(shadow);
 
-    RectAreaLightUniformsLib.init();
-    const key = new THREE.RectAreaLight("#e7f8ef", 3.2, 4.4, 3.2);
-    key.position.set(-1.7, 1.45, 2.4);
-    key.lookAt(0.12, -0.18, 0);
-    scene.add(key);
+    if (compact) {
+      const key = new THREE.DirectionalLight("#e7f8ef", 2.4);
+      key.position.set(-1.7, 1.45, 2.4);
+      scene.add(key);
+    } else {
+      RectAreaLightUniformsLib.init();
+      const key = new THREE.RectAreaLight("#e7f8ef", 3.2, 4.4, 3.2);
+      key.position.set(-1.7, 1.45, 2.4);
+      key.lookAt(0.12, -0.18, 0);
+      scene.add(key);
+    }
 
     const modelWidth = 2.3;
     const modelHeight = size.y * fitted;
@@ -494,11 +510,13 @@ export default function App() {
       return from[key] + (to[key] - from[key]) * t;
     };
     let frame = 0;
+    let marqueeDistance = 0;
     const mobileLayout = { modelH: 160, textH: 160, marqueeH: 0 };
     const measureMobile = () => {
       mobileLayout.modelH = mark?.offsetHeight || 160;
       mobileLayout.textH = Math.max(160, ...chapters.map((chapter) => chapter.offsetHeight || 0));
       mobileLayout.marqueeH = marquee?.offsetHeight || 0;
+      marqueeDistance = document.querySelector(".marquee-set")?.offsetWidth || 0;
     };
     measureMobile();
 
@@ -623,12 +641,9 @@ export default function App() {
     const tick = (now) => {
       const dt = Math.min(64, now - lastTick);
       lastTick = now;
-      if (!reduce.matches && loopSet && track) {
-        const distance = loopSet.offsetWidth;
-        if (distance > 0) {
-          offset = (offset + (speed * dt) / 1000) % distance;
-          track.style.transform = `translate3d(${-offset}px, 0, 0)`;
-        }
+      if (!reduce.matches && loopSet && track && marqueeDistance > 0) {
+        offset = (offset + (speed * dt) / 1000) % marqueeDistance;
+        track.style.transform = `translate3d(${-offset}px, 0, 0)`;
       }
       ticker = requestAnimationFrame(tick);
     };
