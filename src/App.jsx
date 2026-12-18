@@ -305,15 +305,12 @@ function GlassMark() {
     });
     const loop = (now) => {
       frame = requestAnimationFrame(loop);
-      const faded = wrap.style.opacity;
-      const fadedOut = faded !== "" && Number(faded) < 0.02;
       if (document.hidden || !visible) {
         last = now;
         return;
       }
       const dt = Math.min(0.05, (now - last) / 1000);
-      const minDt = phone() ? (fadedOut ? 0.12 : 1 / 30) : 0;
-      if (minDt && dt < minDt) return;
+      if (phone() && dt < 1 / 30) return;
       last = now;
       if (!reduce) turn += dt * 0.26;
       group.rotation.x = 0;
@@ -528,8 +525,12 @@ export default function App() {
     };
     let frame = 0;
     let marqueeDistance = 0;
+    let stageTop = 0;
+    let stageHeight = 0;
     const mobileLayout = { modelH: 160, textH: 160, marqueeH: 0, stickyH: 0, stickyW: 0 };
     const measureMobile = () => {
+      stageTop = stage?.offsetTop || 0;
+      stageHeight = stage?.offsetHeight || 0;
       mobileLayout.modelH = mark?.offsetHeight || 160;
       mobileLayout.textH = Math.max(160, ...chapters.map((chapter) => chapter.offsetHeight || 0));
       mobileLayout.marqueeH = marquee?.offsetHeight || 0;
@@ -544,26 +545,29 @@ export default function App() {
       const away = window.scrollY > 32;
       setNavAway((value) => (value === away ? value : away));
       if (reduce.matches || !stage) return;
-      const total = stage.offsetHeight - window.innerHeight;
-      const passed = clamp(-stage.getBoundingClientRect().top, 0, Math.max(total, 1));
+      const total = stageHeight - window.innerHeight;
+      const passed = clamp(window.scrollY - stageTop, 0, Math.max(total, 1));
       const next = total > 0 ? passed / total : 0;
+      const setStyle = (element, property, value) => {
+        if (element.style[property] !== value) element.style[property] = value;
+      };
 
       const wide = window.innerWidth > 900;
       const heroFade = phase(next, 0.04, 0.2);
-      heroCopy.style.opacity = String(1 - heroFade);
-      heroCopy.style.filter = !wide || heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`;
-      heroCopy.style.transform = `translate3d(-50%, calc(-54% + ${-72 * heroFade}px), 0) scale(${1 - 0.08 * heroFade})`;
-      heroCopy.style.pointerEvents = heroFade > 0.92 ? "none" : "auto";
-      marquee.style.opacity = String(1 - heroFade);
-      marquee.style.transform = `translate3d(0, ${18 * heroFade}px, 0)`;
+      setStyle(heroCopy, "opacity", String(1 - heroFade));
+      setStyle(heroCopy, "filter", !wide || heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`);
+      setStyle(heroCopy, "transform", `translate3d(-50%, calc(-54% + ${-72 * heroFade}px), 0) scale(${1 - 0.08 * heroFade})`);
+      setStyle(heroCopy, "pointerEvents", heroFade > 0.92 ? "none" : "auto");
+      setStyle(marquee, "opacity", String(1 - heroFade));
+      setStyle(marquee, "transform", `translate3d(0, ${18 * heroFade}px, 0)`);
 
-      glow.style.opacity = String(1 - phase(next, 0.12, 0.34));
+      setStyle(glow, "opacity", String(1 - phase(next, 0.12, 0.34)));
       const presence = phase(next, 0.1, 0.28) * (1 - phase(next, 0.9, 1));
-      light.style.opacity = String(0.78 * presence);
-      mark.style.opacity = String(phase(next, 0.12, 0.26) * (1 - phase(next, 0.9, 1)));
+      setStyle(light, "opacity", String(0.78 * presence));
+      setStyle(mark, "opacity", String(phase(next, 0.12, 0.26) * (1 - phase(next, 0.9, 1))));
 
       if (wide) {
-        const stageW = sticky?.clientWidth || window.innerWidth;
+        const stageW = mobileLayout.stickyW || window.innerWidth;
         const modelW = Math.min(280, stageW * 0.26);
         const textW = Math.min(420, stageW * 0.3);
         const gap = 112;
@@ -591,7 +595,7 @@ export default function App() {
         const textCenter = top + textH / 2;
         const modelCenter = top + textH + gap + modelH / 2;
         markY = modelCenter / (mobileLayout.stickyH || 1);
-        mark.style.top = `${modelCenter}px`;
+        setStyle(mark, "top", `${modelCenter}px`);
         mobileSlot = {
           left: "50%",
           right: "auto",
@@ -601,15 +605,13 @@ export default function App() {
           align: "center",
         };
       } else {
-        mark.style.top = `${markY * 100}%`;
+        setStyle(mark, "top", `${markY * 100}%`);
       }
-      mark.style.left = `${markX * 100}%`;
-      mark.style.transform = "translate(-50%, -50%)";
-      mark.style.filter = "none";
+      setStyle(mark, "left", `${markX * 100}%`);
+      setStyle(mark, "transform", "translate(-50%, -50%)");
+      setStyle(mark, "filter", "none");
       if (sticky) {
-        const lightBoxW = wide ? sticky.clientWidth : mobileLayout.stickyW;
-        const lightBoxH = wide ? sticky.clientHeight : mobileLayout.stickyH;
-        light.style.transform = `translate3d(${(markX - 0.5) * lightBoxW}px, ${(markY - 0.5) * lightBoxH}px, 0)`;
+        setStyle(light, "transform", `translate3d(${(markX - 0.5) * mobileLayout.stickyW}px, ${(markY - 0.5) * mobileLayout.stickyH}px, 0)`);
       }
 
       chapters.forEach((chapter, index) => {
@@ -623,14 +625,14 @@ export default function App() {
         const slot = wide
           ? slots[index]
           : mobileSlot || { left: "50%", right: "auto", tx: "-50%", top: "42%", width: "min(640px, calc(100% - 40px))", align: "center" };
-        chapter.style.opacity = String(opacity);
-        chapter.style.filter = blur < 0.3 ? "none" : `blur(${blur}px)`;
-        chapter.style.left = slot.left;
-        chapter.style.right = slot.right;
-        chapter.style.top = slot.top;
-        chapter.style.width = slot.width;
-        chapter.style.textAlign = slot.align;
-        chapter.style.transform = `translate3d(${slot.tx}, calc(-50% + ${shift}px), 0) scale(${scale})`;
+        setStyle(chapter, "opacity", String(opacity));
+        setStyle(chapter, "filter", blur < 0.3 ? "none" : `blur(${blur}px)`);
+        setStyle(chapter, "left", slot.left);
+        setStyle(chapter, "right", slot.right);
+        setStyle(chapter, "top", slot.top);
+        setStyle(chapter, "width", slot.width);
+        setStyle(chapter, "textAlign", slot.align);
+        setStyle(chapter, "transform", `translate3d(${slot.tx}, calc(-50% + ${shift}px), 0) scale(${scale})`);
       });
     };
 
