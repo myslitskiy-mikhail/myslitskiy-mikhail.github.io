@@ -444,25 +444,30 @@ function glideWheel() {
     return;
   }
   wheelDriving = true;
-  window.scrollTo(0, current + delta * 0.12);
+  window.scrollTo(0, current + delta * 0.07);
   wheelDriving = false;
   wheelFrame = requestAnimationFrame(glideWheel);
 }
 
-function notchDelta(event) {
-  if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return 0;
+let lastWheelAt = 0;
+
+function wheelPixels(event) {
+  if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return 0;
+  if (event.webkitDirectionInvertedFromDevice) return 0;
+  const now = performance.now();
+  const gap = now - lastWheelAt;
+  lastWheelAt = now;
+  const fractional = Math.abs(event.deltaY % 1) > 0.01;
+  if (event.deltaMode === 0 && fractional && Math.abs(event.deltaY) < 30) return 0;
+  if (!event.deltaY) return 0;
   if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * window.innerHeight * 0.9;
-  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 32;
-  const wheelDelta = event.wheelDeltaY;
-  if (wheelDelta && Math.abs(wheelDelta) % 120 === 0) {
-    return Math.sign(event.deltaY || -wheelDelta) * (Math.abs(wheelDelta) / 120) * 100;
-  }
-  if (Math.abs(event.deltaY) >= 40 && Math.abs(event.deltaY % 1) < 1e-3) return event.deltaY;
-  return 0;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 40;
+  if (gap > 45 && Math.abs(event.deltaY) < 40) return Math.sign(event.deltaY) * 110;
+  return event.deltaY;
 }
 
 function onNotchWheel(event) {
-  const delta = notchDelta(event);
+  const delta = wheelPixels(event);
   if (!delta) return;
   event.preventDefault();
   stopScroll?.();
@@ -562,10 +567,10 @@ export default function App() {
       [0.82, 0.92, 1.05, 1.2],
     ];
     const phoneRanges = [
-      [-0.08, 0, 0.2, 0.27],
-      [0.23, 0.3, 0.48, 0.55],
-      [0.51, 0.58, 0.76, 0.83],
-      [0.79, 0.86, 1.05, 1.2],
+      [-0.04, 0, 0.21, 0.26],
+      [0.21, 0.26, 0.49, 0.54],
+      [0.49, 0.54, 0.77, 0.82],
+      [0.77, 0.82, 1.05, 1.2],
     ];
     const markKeys = [
       { at: 0, x: 0.5, y: 0.72 },
@@ -721,8 +726,8 @@ export default function App() {
         const shown = phase(progress, startIn, endIn);
         const hidden = index === chapters.length - 1 ? 0 : phase(progress, startOut, endOut);
         const opacity = shown * (1 - hidden);
-        const shift = (1 - shown) * 48 - 64 * hidden;
-        const scale = 0.96 + 0.04 * shown - 0.03 * hidden;
+        const shift = wide ? (1 - shown) * 48 - 64 * hidden : (1 - shown) * 12 - 14 * hidden;
+        const scale = wide ? 0.96 + 0.04 * shown - 0.03 * hidden : 1;
         const blur = wide ? (1 - shown + hidden) * 6 : 0;
         const slot = wide
           ? slots[index]
@@ -784,11 +789,11 @@ export default function App() {
     };
     const trackWheel = () => {
       if (reduce.matches) {
-        window.removeEventListener("wheel", onNotchWheel);
+        window.removeEventListener("wheel", onNotchWheel, { capture: true });
         stopWheelGlide();
         return;
       }
-      window.addEventListener("wheel", onNotchWheel, { passive: false });
+      window.addEventListener("wheel", onNotchWheel, { passive: false, capture: true });
     };
     trackWheel();
     reduce.addEventListener("change", trackWheel);
@@ -802,7 +807,7 @@ export default function App() {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("scroll", syncWheel);
       window.removeEventListener("resize", onResize);
-      window.removeEventListener("wheel", onNotchWheel);
+      window.removeEventListener("wheel", onNotchWheel, { capture: true });
       window.removeEventListener("touchstart", stopWheelGlide);
       reduce.removeEventListener("change", onScroll);
       reduce.removeEventListener("change", trackWheel);
