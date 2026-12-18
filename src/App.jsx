@@ -498,6 +498,12 @@ export default function App() {
       [0.6, 0.7, 0.78, 0.88],
       [0.82, 0.92, 1.05, 1.2],
     ];
+    const phoneRanges = [
+      [0.095, 0.17, 0.3, 0.36],
+      [0.365, 0.44, 0.54, 0.6],
+      [0.605, 0.68, 0.76, 0.82],
+      [0.825, 0.9, 1.05, 1.2],
+    ];
     const markKeys = [
       { at: 0, x: 0.5, y: 0.72 },
       { at: 0.2, x: 0.5, y: 0.55 },
@@ -553,18 +559,19 @@ export default function App() {
       };
 
       const wide = window.innerWidth > 900;
-      const heroFade = phase(next, 0.04, 0.2);
+      const heroFade = phase(next, wide ? 0.04 : 0.03, wide ? 0.2 : 0.09);
       setStyle(heroCopy, "opacity", String(1 - heroFade));
       setStyle(heroCopy, "filter", !wide || heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`);
       setStyle(heroCopy, "transform", `translate3d(-50%, calc(-54% + ${-72 * heroFade}px), 0) scale(${1 - 0.08 * heroFade})`);
       setStyle(heroCopy, "pointerEvents", heroFade > 0.92 ? "none" : "auto");
+      setStyle(heroCopy, "visibility", heroFade > 0.98 ? "hidden" : "visible");
       setStyle(marquee, "opacity", String(1 - heroFade));
       setStyle(marquee, "transform", `translate3d(0, ${18 * heroFade}px, 0)`);
 
-      setStyle(glow, "opacity", String(1 - phase(next, 0.12, 0.34)));
-      const presence = phase(next, 0.1, 0.28) * (1 - phase(next, 0.9, 1));
+      setStyle(glow, "opacity", String(1 - phase(next, wide ? 0.12 : 0.09, 0.34)));
+      const presence = (wide ? phase(next, 0.1, 0.28) : phase(next, 0.09, 0.2)) * (1 - phase(next, 0.9, 1));
       setStyle(light, "opacity", String(0.78 * presence));
-      setStyle(mark, "opacity", String(phase(next, 0.12, 0.26) * (1 - phase(next, 0.9, 1))));
+      setStyle(mark, "opacity", String((wide ? phase(next, 0.12, 0.26) : phase(next, 0.09, 0.18)) * (1 - phase(next, 0.9, 1))));
 
       if (wide) {
         const stageW = mobileLayout.stickyW || window.innerWidth;
@@ -615,7 +622,7 @@ export default function App() {
       }
 
       chapters.forEach((chapter, index) => {
-        const [startIn, endIn, startOut, endOut] = ranges[index];
+        const [startIn, endIn, startOut, endOut] = (wide ? ranges : phoneRanges)[index];
         const shown = phase(next, startIn, endIn);
         const hidden = index === chapters.length - 1 ? 0 : phase(next, startOut, endOut);
         const opacity = shown * (1 - hidden);
@@ -626,6 +633,7 @@ export default function App() {
           ? slots[index]
           : mobileSlot || { left: "50%", right: "auto", tx: "-50%", top: "42%", width: "min(640px, calc(100% - 40px))", align: "center" };
         setStyle(chapter, "opacity", String(opacity));
+        setStyle(chapter, "visibility", opacity < 0.012 ? "hidden" : "visible");
         setStyle(chapter, "filter", blur < 0.3 ? "none" : `blur(${blur}px)`);
         setStyle(chapter, "left", slot.left);
         setStyle(chapter, "right", slot.right);

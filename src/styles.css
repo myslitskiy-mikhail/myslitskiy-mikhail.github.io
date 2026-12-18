@@ -796,8 +796,8 @@ em {
   .topbar-cta svg,
   .logo-slot-size svg { width: 12px; height: 12px; }
   .rail { display: none; }
-  .hero-copy { width: calc(100% - 40px); will-change: transform, opacity; }
-  .story-copy { will-change: transform, opacity; }
+  .hero-copy { width: calc(100% - 40px); will-change: auto; }
+  .story-copy { will-change: auto; }
   .mark-scene { width: min(280px, 78vw); height: 160px; }
   .stage-sticky,
   .work-head, .about-grid, .approach-top, .approach-stage, .impact-grid, .work-grid {
