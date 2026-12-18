@@ -220,7 +220,7 @@ main { position: relative; z-index: 2; }
 .rail-btn.is-placeholder { opacity: 1; }
 .rail-btn:hover { background: rgba(255, 255, 255, 0.08); }
 
-.stage { height: 480vh; height: 480svh; }
+.stage { height: 760vh; height: 760svh; }
 .stage-hero {
   position: sticky;
   top: 0;

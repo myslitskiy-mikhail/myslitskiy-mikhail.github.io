@@ -294,18 +294,6 @@ function GlassMark() {
     let turn = 0;
     let last = performance.now();
     let visible = true;
-    let fingerDown = false;
-    let resumeAt = 0;
-    const hold = () => {
-      fingerDown = true;
-      resumeAt = performance.now() + 700;
-    };
-    const release = () => {
-      fingerDown = false;
-    };
-    window.addEventListener("touchstart", hold, { passive: true });
-    window.addEventListener("touchend", release, { passive: true });
-    window.addEventListener("touchcancel", release, { passive: true });
     const visibility = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
     });
@@ -323,19 +311,20 @@ function GlassMark() {
       }
       const dt = Math.min(0.05, (now - last) / 1000);
       if (phone()) {
-        const holding = fingerDown && now < resumeAt;
         const faded = wrap.style.opacity;
         const fadedOut = faded !== "" && Number(faded) < 0.02;
-        if (holding || dt < (fadedOut ? 0.12 : 1 / 30)) {
-          if (holding) last = now;
-          return;
-        }
+        if (fadedOut && dt < 0.12) return;
       }
       last = now;
-      if (!reduce) turn += dt * 0.26;
       group.rotation.x = 0;
       group.rotation.z = 0;
-      group.rotation.y = turn;
+      if (!reduce) {
+        if (phone()) group.rotation.y = window.scrollY * 0.0018;
+        else {
+          turn += dt * 0.26;
+          group.rotation.y = turn;
+        }
+      }
       renderer.render(scene, camera);
     };
     frame = requestAnimationFrame(loop);
@@ -343,9 +332,6 @@ function GlassMark() {
     return () => {
       alive = false;
       cancelAnimationFrame(frame);
-      window.removeEventListener("touchstart", hold);
-      window.removeEventListener("touchend", release);
-      window.removeEventListener("touchcancel", release);
       visibility.disconnect();
       observer.disconnect();
       geometries.forEach((geometry) => geometry.dispose());
@@ -431,8 +417,62 @@ function WorkCard({ project }) {
 let scrollToken = 0;
 let scrollFrame = 0;
 let stopScroll = null;
+let wheelTarget = 0;
+let wheelFrame = 0;
+let wheelDriving = false;
+
+function stopWheelGlide() {
+  if (wheelFrame) cancelAnimationFrame(wheelFrame);
+  wheelFrame = 0;
+  wheelTarget = window.scrollY;
+}
+
+function maxPageScroll() {
+  return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+}
+
+function glideWheel() {
+  const max = maxPageScroll();
+  wheelTarget = Math.max(0, Math.min(wheelTarget, max));
+  const current = window.scrollY;
+  const delta = wheelTarget - current;
+  if (Math.abs(delta) < 0.5) {
+    wheelDriving = true;
+    window.scrollTo(0, wheelTarget);
+    wheelDriving = false;
+    wheelFrame = 0;
+    return;
+  }
+  wheelDriving = true;
+  window.scrollTo(0, current + delta * 0.12);
+  wheelDriving = false;
+  wheelFrame = requestAnimationFrame(glideWheel);
+}
+
+function notchDelta(event) {
+  if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return 0;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * window.innerHeight * 0.9;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 32;
+  const wheelDelta = event.wheelDeltaY;
+  if (wheelDelta && Math.abs(wheelDelta) % 120 === 0) {
+    return Math.sign(event.deltaY || -wheelDelta) * (Math.abs(wheelDelta) / 120) * 100;
+  }
+  if (Math.abs(event.deltaY) >= 40 && Math.abs(event.deltaY % 1) < 1e-3) return event.deltaY;
+  return 0;
+}
+
+function onNotchWheel(event) {
+  const delta = notchDelta(event);
+  if (!delta) return;
+  event.preventDefault();
+  stopScroll?.();
+  if (!wheelFrame) wheelTarget = window.scrollY;
+  wheelTarget = Math.max(0, Math.min(maxPageScroll(), wheelTarget + delta));
+  if (!wheelFrame) wheelFrame = requestAnimationFrame(glideWheel);
+}
 
 function smoothScrollTo(top, glide = false) {
+  stopWheelGlide();
   stopScroll?.();
   const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
   const target = Math.max(0, Math.min(top, max));
@@ -522,10 +562,10 @@ export default function App() {
       [0.82, 0.92, 1.05, 1.2],
     ];
     const phoneRanges = [
-      [-0.08, 0, 0.18, 0.28],
-      [0.24, 0.34, 0.46, 0.56],
-      [0.52, 0.62, 0.72, 0.82],
-      [0.78, 0.88, 1.05, 1.2],
+      [-0.08, 0, 0.2, 0.27],
+      [0.23, 0.3, 0.48, 0.55],
+      [0.51, 0.58, 0.76, 0.83],
+      [0.79, 0.86, 1.05, 1.2],
     ];
     const markKeys = [
       { at: 0, x: 0.5, y: 0.72 },
@@ -610,9 +650,8 @@ export default function App() {
         const stickyH = mobileLayout.stickyH || window.innerHeight;
         const storyTotal = Math.max(stageHeight - heroScreenH - stickyH, 1);
         progress = clamp(top - stageTop - heroScreenH, 0, storyTotal) / storyTotal;
-        const endFade = 1 - phase(progress, 0.9, 1);
-        setStyle(light, "opacity", String(0.78 * endFade));
-        setStyle(mark, "opacity", String(endFade));
+        setStyle(light, "opacity", "0.78");
+        setStyle(mark, "opacity", "1");
       } else {
         phoneHero = false;
         const heroFade = phase(next, 0.04, 0.2);
@@ -624,9 +663,9 @@ export default function App() {
         setStyle(marquee, "opacity", String(1 - heroFade));
         setStyle(marquee, "transform", `translate3d(0, ${18 * heroFade}px, 0)`);
         setStyle(glow, "opacity", String(1 - phase(next, 0.12, 0.34)));
-        const presence = phase(next, 0.1, 0.28) * (1 - phase(next, 0.9, 1));
+        const presence = phase(next, 0.1, 0.28);
         setStyle(light, "opacity", String(0.78 * presence));
-        setStyle(mark, "opacity", String(phase(next, 0.12, 0.26) * (1 - phase(next, 0.9, 1))));
+        setStyle(mark, "opacity", String(phase(next, 0.12, 0.26)));
       }
 
       if (wide) {
@@ -740,13 +779,34 @@ export default function App() {
     };
     ticker = requestAnimationFrame(tick);
 
+    const syncWheel = () => {
+      if (!wheelDriving && !wheelFrame) wheelTarget = window.scrollY;
+    };
+    const trackWheel = () => {
+      if (reduce.matches) {
+        window.removeEventListener("wheel", onNotchWheel);
+        stopWheelGlide();
+        return;
+      }
+      window.addEventListener("wheel", onNotchWheel, { passive: false });
+    };
+    trackWheel();
+    reduce.addEventListener("change", trackWheel);
+    window.addEventListener("scroll", syncWheel, { passive: true });
+    window.addEventListener("touchstart", stopWheelGlide, { passive: true });
+
     return () => {
       alive = false;
       cancelAnimationFrame(frame);
       cancelAnimationFrame(ticker);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", syncWheel);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("wheel", onNotchWheel);
+      window.removeEventListener("touchstart", stopWheelGlide);
       reduce.removeEventListener("change", onScroll);
+      reduce.removeEventListener("change", trackWheel);
+      stopWheelGlide();
     };
   }, []);
 
