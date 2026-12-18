@@ -117,12 +117,15 @@ function GlassMark() {
     const wrap = wrapRef.current;
     if (!wrap) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const phoneQuery = window.matchMedia("(max-width: 900px)");
+    const phone = () => phoneQuery.matches;
+    const pixelRatio = () => Math.min(window.devicePixelRatio || 1, phone() ? 2 : 3);
     const renderer = new THREE.WebGLRenderer({
       alpha: true,
       antialias: true,
-      powerPreference: "high-performance",
+      powerPreference: phone() ? "default" : "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+    renderer.setPixelRatio(pixelRatio());
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
@@ -246,7 +249,7 @@ function GlassMark() {
     const fit = () => {
       const { width, height } = wrap.getBoundingClientRect();
       if (width < 1 || height < 1) return;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+      renderer.setPixelRatio(pixelRatio());
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       const fov = THREE.MathUtils.degToRad(camera.fov);
@@ -264,20 +267,33 @@ function GlassMark() {
     let frame = 0;
     let turn = 0;
     let last = performance.now();
+    let visible = true;
+    const visibility = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+    });
+    visibility.observe(wrap);
     const loop = (now) => {
+      frame = requestAnimationFrame(loop);
+      const faded = wrap.style.opacity;
+      const hidden = document.hidden || !visible || (faded !== "" && Number(faded) < 0.02);
+      if (hidden) {
+        last = now;
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
+      if (phone() && dt < 1 / 30) return;
       last = now;
       if (!reduce) turn += dt * 0.26;
       group.rotation.x = 0;
       group.rotation.z = 0;
       group.rotation.y = turn;
       renderer.render(scene, camera);
-      frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
 
     return () => {
       cancelAnimationFrame(frame);
+      visibility.disconnect();
       observer.disconnect();
       geometries.forEach((geometry) => geometry.dispose());
       material.dispose();
@@ -414,7 +430,6 @@ function smoothScrollTo(top, glide = false) {
 }
 
 export default function App() {
-  const [progress, setProgress] = useState(0);
   const [navAway, setNavAway] = useState(false);
 
   useEffect(() => {
@@ -479,23 +494,27 @@ export default function App() {
       return from[key] + (to[key] - from[key]) * t;
     };
     let frame = 0;
+    const mobileLayout = { modelH: 160, textH: 160, marqueeH: 0 };
+    const measureMobile = () => {
+      mobileLayout.modelH = mark?.offsetHeight || 160;
+      mobileLayout.textH = Math.max(160, ...chapters.map((chapter) => chapter.offsetHeight || 0));
+      mobileLayout.marqueeH = marquee?.offsetHeight || 0;
+    };
+    measureMobile();
 
     const apply = () => {
       frame = 0;
       const away = window.scrollY > 32;
       setNavAway((value) => (value === away ? value : away));
-      if (reduce.matches || !stage) {
-        setProgress(0);
-        return;
-      }
+      if (reduce.matches || !stage) return;
       const total = stage.offsetHeight - window.innerHeight;
       const passed = clamp(-stage.getBoundingClientRect().top, 0, Math.max(total, 1));
       const next = total > 0 ? passed / total : 0;
-      setProgress(next);
 
+      const wide = window.innerWidth > 900;
       const heroFade = phase(next, 0.04, 0.2);
       heroCopy.style.opacity = String(1 - heroFade);
-      heroCopy.style.filter = heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`;
+      heroCopy.style.filter = !wide || heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`;
       heroCopy.style.transform = `translate3d(-50%, calc(-54% + ${-72 * heroFade}px), 0) scale(${1 - 0.08 * heroFade})`;
       heroCopy.style.pointerEvents = heroFade > 0.92 ? "none" : "auto";
       marquee.style.opacity = String(1 - heroFade);
@@ -506,7 +525,6 @@ export default function App() {
       light.style.opacity = String(0.78 * presence);
       mark.style.opacity = String(phase(next, 0.12, 0.26) * (1 - phase(next, 0.9, 1)));
 
-      const wide = window.innerWidth > 900;
       if (wide) {
         const stageW = sticky?.clientWidth || window.innerWidth;
         const modelW = Math.min(280, stageW * 0.26);
@@ -526,9 +544,9 @@ export default function App() {
       let mobileSlot = null;
       if (!wide && sticky) {
         const gap = 12;
-        const modelH = mark.offsetHeight || 160;
-        const textH = Math.max(160, ...chapters.map((chapter) => chapter.offsetHeight));
-        const marqueeH = marquee?.offsetHeight || 0;
+        const modelH = mobileLayout.modelH;
+        const textH = mobileLayout.textH;
+        const marqueeH = mobileLayout.marqueeH;
         const header = 76;
         const group = textH + gap + modelH;
         const room = sticky.clientHeight - header - marqueeH;
@@ -562,7 +580,7 @@ export default function App() {
         const opacity = shown * (1 - hidden);
         const shift = (1 - shown) * 48 - 64 * hidden;
         const scale = 0.96 + 0.04 * shown - 0.03 * hidden;
-        const blur = (1 - shown + hidden) * 6;
+        const blur = wide ? (1 - shown + hidden) * 6 : 0;
         const slot = wide
           ? slots[index]
           : mobileSlot || { left: "50%", right: "auto", tx: "-50%", top: "42%", width: "min(640px, calc(100% - 40px))", align: "center" };
@@ -580,11 +598,21 @@ export default function App() {
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(apply);
     };
+    const onResize = () => {
+      measureMobile();
+      onScroll();
+    };
     if (document.activeElement?.closest?.(".topbar")) document.activeElement.blur();
     apply();
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("resize", onResize);
     reduce.addEventListener("change", onScroll);
+    let alive = true;
+    document.fonts?.ready.then(() => {
+      if (!alive) return;
+      measureMobile();
+      onScroll();
+    });
 
     const track = document.querySelector(".marquee-track");
     const loopSet = track?.querySelector(".marquee-set");
@@ -607,10 +635,11 @@ export default function App() {
     ticker = requestAnimationFrame(tick);
 
     return () => {
+      alive = false;
       cancelAnimationFrame(frame);
       cancelAnimationFrame(ticker);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", onResize);
       reduce.removeEventListener("change", onScroll);
     };
   }, []);

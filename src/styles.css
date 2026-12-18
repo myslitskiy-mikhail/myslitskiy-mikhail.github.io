@@ -10,7 +10,10 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: auto; }
+html {
+  scroll-behavior: auto;
+  background-color: #06110c;
+}
 body {
   margin: 0;
   overflow-x: clip;
@@ -784,16 +787,16 @@ em {
 
 @media (max-width: 900px) {
   .topbar { left: 16px; right: 16px; grid-template-columns: 1fr auto; }
-  .topbar-blur { height: 72px; }
+  .topbar-blur { display: none; }
   .nav-pill { display: none; }
   .topbar.is-away .topbar-cta { opacity: 1; }
-  .topbar.is-away ~ .topbar-blur { opacity: 1; }
   .topbar-cta,
   .logo-slot-size { padding: 8px 0; gap: 6px; }
   .topbar-cta svg,
   .logo-slot-size svg { width: 12px; height: 12px; }
   .rail { display: none; }
-  .hero-copy { width: calc(100% - 40px); }
+  .hero-copy { width: calc(100% - 40px); will-change: transform, opacity; }
+  .story-copy { will-change: transform, opacity; }
   .mark-scene { width: min(280px, 78vw); height: 160px; }
   .stage-sticky,
   .work-head, .about-grid, .approach-top, .approach-stage, .impact-grid, .work-grid {
@@ -821,6 +824,7 @@ em {
   }
   .card:has(.cover.is-open) h3 { color: var(--accent); }
   .work, .about, .approach, .impact, .tools, .contact { padding: 72px 20px 24px; }
+  .contact { padding-bottom: max(48px, env(safe-area-inset-bottom)); }
   .tools-groups { grid-template-columns: 1fr; gap: 40px; }
   .layout-feature .cover, .layout-tall .cover, .layout-offset .cover, .layout-wide .cover { min-height: 280px; }
   .contact footer { flex-direction: column; }
