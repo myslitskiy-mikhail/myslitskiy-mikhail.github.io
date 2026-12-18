@@ -522,10 +522,10 @@ export default function App() {
       [0.82, 0.92, 1.05, 1.2],
     ];
     const phoneRanges = [
-      [0.095, 0.17, 0.3, 0.36],
-      [0.365, 0.44, 0.54, 0.6],
-      [0.605, 0.68, 0.76, 0.82],
-      [0.825, 0.9, 1.05, 1.2],
+      [-0.08, 0, 0.18, 0.28],
+      [0.24, 0.34, 0.46, 0.56],
+      [0.52, 0.62, 0.72, 0.82],
+      [0.78, 0.88, 1.05, 1.2],
     ];
     const markKeys = [
       { at: 0, x: 0.5, y: 0.72 },
@@ -557,6 +557,7 @@ export default function App() {
     let stageTop = 0;
     let stageHeight = 0;
     let heroHeight = 0;
+    let heroScreenH = 0;
     const chapterHeights = [];
     const mobileLayout = { modelH: 160, textH: 160, marqueeH: 0, stickyH: 0, stickyW: 0 };
     const measureMobile = () => {
@@ -571,13 +572,14 @@ export default function App() {
       mobileLayout.marqueeH = marquee?.offsetHeight || 0;
       mobileLayout.stickyH = sticky?.clientHeight || 0;
       mobileLayout.stickyW = sticky?.clientWidth || 0;
+      heroScreenH = stage?.querySelector(".stage-hero")?.offsetHeight || 0;
       marqueeDistance = document.querySelector(".marquee-set")?.offsetWidth || 0;
     };
     measureMobile();
 
     const scrollTop = () => window.visualViewport?.pageTop ?? window.scrollY;
     let viewportWidth = window.innerWidth;
-    let phoneFlow = false;
+    let phoneHero = false;
 
     const apply = () => {
       frame = 0;
@@ -593,33 +595,39 @@ export default function App() {
       };
 
       const wide = window.innerWidth > 900;
+      let progress = next;
       if (!wide) {
-        if (!phoneFlow) {
-          phoneFlow = true;
+        if (!phoneHero) {
+          phoneHero = true;
           const clear = (el) => {
             if (!el) return;
-            ["opacity", "filter", "transform", "left", "right", "top", "width", "textAlign", "pointerEvents"].forEach((prop) => {
+            ["opacity", "filter", "transform", "pointerEvents"].forEach((prop) => {
               el.style[prop] = "";
             });
           };
-          [heroCopy, marquee, glow, light, mark, ...chapters].forEach(clear);
+          [heroCopy, marquee, glow].forEach(clear);
         }
-        return;
+        const stickyH = mobileLayout.stickyH || window.innerHeight;
+        const storyTotal = Math.max(stageHeight - heroScreenH - stickyH, 1);
+        progress = clamp(top - stageTop - heroScreenH, 0, storyTotal) / storyTotal;
+        const endFade = 1 - phase(progress, 0.9, 1);
+        setStyle(light, "opacity", String(0.78 * endFade));
+        setStyle(mark, "opacity", String(endFade));
+      } else {
+        phoneHero = false;
+        const heroFade = phase(next, 0.04, 0.2);
+        setStyle(heroCopy, "opacity", String(1 - heroFade));
+        setStyle(heroCopy, "filter", heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`);
+        const heroY = -heroHeight * 0.54 - 72 * heroFade;
+        setStyle(heroCopy, "transform", `translate3d(-50%, ${heroY.toFixed(2)}px, 0px) scale(${Number((1 - 0.08 * heroFade).toFixed(3))})`);
+        setStyle(heroCopy, "pointerEvents", heroFade > 0.92 ? "none" : "auto");
+        setStyle(marquee, "opacity", String(1 - heroFade));
+        setStyle(marquee, "transform", `translate3d(0, ${18 * heroFade}px, 0)`);
+        setStyle(glow, "opacity", String(1 - phase(next, 0.12, 0.34)));
+        const presence = phase(next, 0.1, 0.28) * (1 - phase(next, 0.9, 1));
+        setStyle(light, "opacity", String(0.78 * presence));
+        setStyle(mark, "opacity", String(phase(next, 0.12, 0.26) * (1 - phase(next, 0.9, 1))));
       }
-      phoneFlow = false;
-      const heroFade = phase(next, 0.04, 0.2);
-      setStyle(heroCopy, "opacity", String(1 - heroFade));
-      setStyle(heroCopy, "filter", !wide || heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`);
-      const heroY = -heroHeight * 0.54 - 72 * heroFade;
-      setStyle(heroCopy, "transform", `translate3d(-50%, ${heroY.toFixed(2)}px, 0px) scale(${Number((1 - 0.08 * heroFade).toFixed(3))})`);
-      setStyle(heroCopy, "pointerEvents", heroFade > 0.92 ? "none" : "auto");
-      setStyle(marquee, "opacity", String(1 - heroFade));
-      setStyle(marquee, "transform", `translate3d(0, ${18 * heroFade}px, 0)`);
-
-      setStyle(glow, "opacity", String(1 - phase(next, wide ? 0.12 : 0.09, 0.34)));
-      const presence = (wide ? phase(next, 0.1, 0.28) : phase(next, 0.09, 0.2)) * (1 - phase(next, 0.9, 1));
-      setStyle(light, "opacity", String(0.78 * presence));
-      setStyle(mark, "opacity", String((wide ? phase(next, 0.12, 0.26) : phase(next, 0.09, 0.18)) * (1 - phase(next, 0.9, 1))));
 
       if (wide) {
         const stageW = mobileLayout.stickyW || window.innerWidth;
@@ -635,8 +643,8 @@ export default function App() {
         slots[1] = { left: "auto", right: `${side}px`, tx: "0", top: "50%", width: `${textW}px`, align: "left" };
         slots[2] = { left: `${side}px`, right: "auto", tx: "0", top: "50%", width: `${textW}px`, align: "left" };
       }
-      const markX = wide ? along(markKeys, "x", next) : 0.5;
-      let markY = wide ? along(markKeys, "y", next) : 0.5;
+      const markX = wide ? along(markKeys, "x", progress) : 0.5;
+      let markY = wide ? along(markKeys, "y", progress) : 0.5;
       let mobileSlot = null;
       if (!wide && sticky) {
         const gap = 12;
@@ -671,8 +679,8 @@ export default function App() {
 
       chapters.forEach((chapter, index) => {
         const [startIn, endIn, startOut, endOut] = (wide ? ranges : phoneRanges)[index];
-        const shown = phase(next, startIn, endIn);
-        const hidden = index === chapters.length - 1 ? 0 : phase(next, startOut, endOut);
+        const shown = phase(progress, startIn, endIn);
+        const hidden = index === chapters.length - 1 ? 0 : phase(progress, startOut, endOut);
         const opacity = shown * (1 - hidden);
         const shift = (1 - shown) * 48 - 64 * hidden;
         const scale = 0.96 + 0.04 * shown - 0.03 * hidden;
@@ -834,9 +842,8 @@ export default function App() {
 
       <main id="top">
         <section className="stage" id="story">
-          <div className="stage-sticky">
+          <div className="stage-hero">
             <div className="home-glow" aria-hidden="true" />
-            <div className="story-light" aria-hidden="true" />
             <div className="hero-copy">
               <h1 aria-label="I’m Mikhail, a designer.">
                 <span className="hero-line">
@@ -856,17 +863,6 @@ export default function App() {
                 Get in touch
               </button>
             </div>
-            <GlassMark />
-            {story.map((item, index) => (
-              <div className={`story-copy${index === 0 ? " is-first" : ""}`} key={item.accent}>
-                <h2>
-                  {item.lead}
-                  <br />
-                  <em>{item.accent}</em>
-                </h2>
-                <p>{item.body}</p>
-              </div>
-            ))}
             <div className="marquee" aria-hidden="true">
               <div className="marquee-track">
                 {[0, 1].map((copy) => (
@@ -882,6 +878,20 @@ export default function App() {
                 ))}
               </div>
             </div>
+          </div>
+          <div className="stage-sticky">
+            <div className="story-light" aria-hidden="true" />
+            <GlassMark />
+            {story.map((item) => (
+              <div className="story-copy" key={item.accent}>
+                <h2>
+                  {item.lead}
+                  <br />
+                  <em>{item.accent}</em>
+                </h2>
+                <p>{item.body}</p>
+              </div>
+            ))}
           </div>
         </section>
 

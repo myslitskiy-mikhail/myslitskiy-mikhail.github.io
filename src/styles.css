@@ -221,6 +221,16 @@ main { position: relative; z-index: 2; }
 .rail-btn:hover { background: rgba(255, 255, 255, 0.08); }
 
 .stage { height: 480vh; height: 480svh; }
+.stage-hero {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 100vh;
+  height: 100svh;
+  margin-bottom: -100vh;
+  margin-bottom: -100svh;
+  pointer-events: none;
+}
 .stage-sticky {
   position: sticky;
   top: 0;
@@ -238,6 +248,7 @@ main { position: relative; z-index: 2; }
   width: min(760px, calc(100% - 180px));
   margin: 0;
   text-align: center;
+  pointer-events: auto;
   will-change: transform, opacity, filter;
 }
 .stage h1, .story-copy h2, .work h2, .about h2, .approach h2, .impact h2, .tools h2, .contact h2 {
@@ -795,72 +806,23 @@ em {
   .topbar-cta svg,
   .logo-slot-size svg { width: 12px; height: 12px; }
   .rail { display: none; }
-  .stage { height: auto; isolation: auto; overflow: visible; }
-  .stage-sticky {
+  .stage { isolation: isolate; overflow: clip; }
+  .stage-hero {
     position: relative;
-    z-index: auto;
-    height: auto;
-    overflow: visible;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+    z-index: 1;
+    margin-bottom: 0;
+    pointer-events: auto;
   }
-  .home-glow,
-  .story-light {
-    position: absolute;
-    inset: auto 0 auto 0;
-    top: 0;
-    width: 100%;
-    height: 100svh;
-  }
+  .stage-sticky { z-index: -1; overflow: visible; }
+  .home-glow { top: -10svh; height: 120svh; }
+  .story-light { inset: 0; }
   .hero-copy {
-    position: relative;
-    top: auto;
-    left: auto;
-    z-index: 1;
     width: calc(100% - 40px);
-    min-height: calc(100svh - 72px);
-    margin: 0;
-    padding: 96px 0 24px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    order: 1;
+    transform: translate(-50%, -54%);
     will-change: auto;
   }
-  .marquee {
-    position: relative;
-    left: auto;
-    right: auto;
-    bottom: auto;
-    order: 2;
-    width: 100%;
-  }
-  .story-copy {
-    position: relative;
-    top: auto;
-    left: auto;
-    right: auto;
-    z-index: 1;
-    width: min(640px, calc(100% - 40px));
-    margin: 88px 0 0;
-    opacity: 1;
-    order: 5;
-    will-change: auto;
-  }
-  .story-copy.is-first { order: 3; margin-top: 72px; }
-  .mark-scene {
-    position: relative;
-    left: auto;
-    top: auto;
-    z-index: 1;
-    order: 4;
-    width: min(280px, 78vw);
-    height: 160px;
-    margin: 12px 0 0;
-    opacity: 1;
-  }
+  .story-copy { will-change: auto; }
+  .mark-scene { width: min(280px, 78vw); height: 160px; }
   .stage-sticky,
   .work-head, .about-grid, .approach-top, .approach-stage, .impact-grid, .work-grid {
     grid-template-columns: 1fr;
@@ -900,6 +862,7 @@ em {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .stage { height: auto; }
+  .stage-hero { position: relative; height: auto; margin-bottom: 0; pointer-events: auto; }
   .stage-sticky { position: relative; height: auto; display: block; padding: 120px 20px 40px; overflow: visible; }
   .hero-copy, .story-copy {
     position: relative;
