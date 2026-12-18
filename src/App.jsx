@@ -1,0 +1,879 @@
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { clients, contact, impact, projects, story, toolGroups } from "./data.js";
+
+function Mark() {
+  return <img src="/logos/M_mark.png" alt="" />;
+}
+
+function Arrow() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M4 12 L12 4 M6 4 H12 V10" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function IconMail() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.5" y="5.5" width="17" height="13" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M4 7 L12 13 L20 7" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function IconIn() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M8 11 V17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="8" cy="8.1" r="0.9" fill="currentColor" />
+      <path d="M12.2 17 v-3.3 a2 2 0 0 1 4 0 V17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const LOGO_MARK = [
+  [0, 32],
+  [60, 91],
+  [151, 0],
+  [211, 0],
+  [211, 241],
+  [152, 182],
+  [151, 85],
+  [102, 133],
+  [60, 92],
+  [59, 181],
+  [0, 181],
+];
+
+function chromeEnvironment() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 2048;
+  canvas.height = 1024;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#0e261c";
+  ctx.fillRect(0, 0, 2048, 1024);
+
+  const halo = ctx.createRadialGradient(1946, 400, 40, 1946, 400, 420);
+  halo.addColorStop(0, "rgba(186, 224, 206, 0.7)");
+  halo.addColorStop(0.35, "rgba(130, 186, 158, 0.32)");
+  halo.addColorStop(1, "rgba(20, 50, 38, 0)");
+  ctx.fillStyle = halo;
+  ctx.fillRect(1680, 120, 368, 560);
+  ctx.fillRect(0, 120, 120, 560);
+
+  ctx.save();
+  ctx.filter = "blur(36px)";
+  ctx.fillStyle = "#b7dcc8";
+  ctx.beginPath();
+  ctx.roundRect(1780, 250, 268, 300, 36);
+  ctx.fill();
+  ctx.restore();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function shadowTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext("2d");
+  const glow = ctx.createRadialGradient(512, 512, 0, 512, 512, 430);
+  glow.addColorStop(0, "rgba(4, 16, 10, 0.28)");
+  glow.addColorStop(0.35, "rgba(4, 16, 10, 0.12)");
+  glow.addColorStop(0.7, "rgba(4, 16, 10, 0.035)");
+  glow.addColorStop(1, "rgba(4, 16, 10, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 1024, 1024);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  return texture;
+}
+
+function logoShape(points) {
+  const shape = new THREE.Shape();
+  shape.moveTo(points[0][0], -points[0][1]);
+  for (let index = 1; index < points.length; index += 1) {
+    shape.lineTo(points[index][0], -points[index][1]);
+  }
+  shape.closePath();
+  return shape;
+}
+
+function GlassMark() {
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const renderer = new THREE.WebGLRenderer({
+      alpha: true,
+      antialias: true,
+      powerPreference: "high-performance",
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    renderer.setClearColor(0x000000, 0);
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(26, 1, 0.05, 40);
+
+    const equirect = chromeEnvironment();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envMap = pmrem.fromEquirectangular(equirect).texture;
+    scene.environment = envMap;
+    equirect.dispose();
+
+    const extrude = {
+      depth: 34,
+      bevelEnabled: true,
+      bevelThickness: 7,
+      bevelSize: 4.4,
+      bevelSegments: 18,
+      curveSegments: 1,
+    };
+    const extruded = new THREE.ExtrudeGeometry(logoShape(LOGO_MARK), extrude);
+    const smooth = mergeVertices(extruded, 1e-4);
+    if (smooth !== extruded) extruded.dispose();
+    smooth.computeVertexNormals();
+    const geometries = [smooth];
+    const material = new THREE.MeshPhysicalMaterial({
+      color: "#c8edd8",
+      metalness: 1,
+      roughness: 0.1,
+      envMapIntensity: 1.15,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.2,
+    });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace("void main() {", "varying vec3 vGrainPos;\nvoid main() {")
+        .replace("#include <project_vertex>", "#include <project_vertex>\n\tvGrainPos = position;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "void main() {",
+          `varying vec3 vGrainPos;
+           float grainHash(vec3 p) {
+             return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+           }
+           float grainNoise(vec3 p) {
+             vec3 i = floor(p);
+             vec3 f = fract(p);
+             f = f * f * (3.0 - 2.0 * f);
+             float n000 = grainHash(i);
+             float n100 = grainHash(i + vec3(1.0, 0.0, 0.0));
+             float n010 = grainHash(i + vec3(0.0, 1.0, 0.0));
+             float n110 = grainHash(i + vec3(1.0, 1.0, 0.0));
+             float n001 = grainHash(i + vec3(0.0, 0.0, 1.0));
+             float n101 = grainHash(i + vec3(1.0, 0.0, 1.0));
+             float n011 = grainHash(i + vec3(0.0, 1.0, 1.0));
+             float n111 = grainHash(i + vec3(1.0, 1.0, 1.0));
+             return mix(
+               mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+               mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+               f.z
+             );
+           }
+           void main() {`,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `float facing = saturate(dot(normalize(normal), normalize(vViewPosition)));
+           float edge = pow(1.0 - facing, 5.0);
+           gl_FragColor = vec4(outgoingLight + vec3(0.26, 0.86, 0.48) * edge * 0.4, 1.0);`,
+        );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <dithering_fragment>",
+        `#include <dithering_fragment>
+         float grain = grainNoise(vGrainPos * 2.4) * 0.55 + grainNoise(vGrainPos * 5.2) * 0.45;
+         vec3 body = max(gl_FragColor.rgb, vec3(12.0, 42.0, 26.0) / 255.0);
+         gl_FragColor.rgb = mix(gl_FragColor.rgb, body, 0.5);
+         float luma = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+         gl_FragColor.rgb = mix(vec3(luma), gl_FragColor.rgb, 1.4);
+         gl_FragColor.rgb *= vec3(0.95, 1.06, 0.95);
+         float shade = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+         gl_FragColor.rgb *= mix(0.93, 0.98, smoothstep(0.18, 0.72, shade));
+         gl_FragColor.rgb *= 0.94 + grain * 0.1;`,
+      );
+    };
+    const group = new THREE.Group();
+    geometries.forEach((geometry) => group.add(new THREE.Mesh(geometry, material)));
+    const bounds = new THREE.Box3().setFromObject(group);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
+    geometries.forEach((geometry) => geometry.translate(-center.x, -center.y, -center.z));
+    const fitted = 2.3 / size.x;
+    group.scale.setScalar(fitted);
+    group.rotation.x = 0;
+    group.rotation.z = 0;
+    scene.add(group);
+
+    const shadowMap = shadowTexture();
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, size.y * fitted * 0.36),
+      new THREE.MeshBasicMaterial({
+        map: shadowMap,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    shadow.position.set(0, -size.y * fitted * 0.42, -0.42);
+    scene.add(shadow);
+
+    RectAreaLightUniformsLib.init();
+    const key = new THREE.RectAreaLight("#e7f8ef", 3.2, 4.4, 3.2);
+    key.position.set(-1.7, 1.45, 2.4);
+    key.lookAt(0.12, -0.18, 0);
+    scene.add(key);
+
+    const modelWidth = 2.3;
+    const modelHeight = size.y * fitted;
+    const fit = () => {
+      const { width, height } = wrap.getBoundingClientRect();
+      if (width < 1 || height < 1) return;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      const fov = THREE.MathUtils.degToRad(camera.fov);
+      const span = 2 * Math.tan(fov / 2);
+      const distanceForWidth = modelWidth / 0.96 / (span * camera.aspect);
+      const distanceForHeight = modelHeight / 0.74 / span;
+      camera.position.set(0, 0, Math.max(distanceForWidth, distanceForHeight));
+      camera.lookAt(0, 0, 0);
+      camera.updateProjectionMatrix();
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(wrap);
+
+    let frame = 0;
+    let turn = 0;
+    let last = performance.now();
+    const loop = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (!reduce) turn += dt * 0.26;
+      group.rotation.x = 0;
+      group.rotation.z = 0;
+      group.rotation.y = turn;
+      renderer.render(scene, camera);
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      geometries.forEach((geometry) => geometry.dispose());
+      material.dispose();
+      shadow.geometry.dispose();
+      shadow.material.map.dispose();
+      shadow.material.dispose();
+      envMap.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+  }, []);
+
+  return <div className="mark-scene" ref={wrapRef} aria-hidden="true" />;
+}
+
+function Cover({ project, open = false }) {
+  const choices = project.links.length > 1 ? project.links : [];
+  return (
+    <div className={`cover tone-${project.tone}${open ? " is-open" : ""}`}>
+      <img src={project.cover} alt="" />
+      <ul className="tags">
+        {project.tags.map((tag) => (
+          <li key={tag}>{tag}</li>
+        ))}
+      </ul>
+      {choices.length > 0 && (
+        <div className="cover-actions">
+          {choices.map((link) => (
+            <a
+              className="cover-btn"
+              href={link.href}
+              target="_blank"
+              rel="noreferrer"
+              key={link.href}
+              aria-label={`${project.name}, ${link.label}`}
+            >
+              {link.label}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WorkCard({ project }) {
+  const [open, setOpen] = useState(false);
+  const multiple = project.links.length > 1;
+  const toggleChoices = (event) => {
+    if (!multiple || event.target.closest("a")) return;
+    if (window.matchMedia("(min-width: 901px)").matches) return;
+    setOpen((value) => !value);
+  };
+  return (
+    <article className={`card reveal layout-${project.layout}`} onClick={toggleChoices}>
+      {multiple ? (
+        <>
+          <Cover project={project} open={open} />
+          <div className="card-meta">
+            <h3>{project.name}</h3>
+            <span>{project.year}</span>
+          </div>
+          <p>{project.summary}</p>
+        </>
+      ) : (
+        <a className="card-link" href={project.links[0].href} target="_blank" rel="noreferrer" aria-label={project.name}>
+          <Cover project={project} />
+          <div className="card-meta">
+            <h3>
+              {project.name} <Arrow />
+            </h3>
+            <span>{project.year}</span>
+          </div>
+          <p>{project.summary}</p>
+        </a>
+      )}
+    </article>
+  );
+}
+
+let scrollToken = 0;
+let scrollFrame = 0;
+let stopScroll = null;
+
+function smoothScrollTo(top, glide = false) {
+  stopScroll?.();
+  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const target = Math.max(0, Math.min(top, max));
+  const start = window.scrollY;
+  const distance = target - start;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || Math.abs(distance) < 1) {
+    window.scrollTo({ top: target, behavior: "auto" });
+    return;
+  }
+  const root = document.documentElement;
+  root.style.scrollBehavior = "auto";
+  const token = ++scrollToken;
+  const span = Math.abs(distance);
+  const duration = glide
+    ? Math.min(3600, Math.max(900, span * 0.48))
+    : Math.min(1800, Math.max(720, span * 0.22));
+  const started = performance.now();
+  const detach = () => {
+    window.removeEventListener("wheel", cancel);
+    window.removeEventListener("touchmove", cancel);
+    window.removeEventListener("keydown", cancel);
+    if (stopScroll === cancel) stopScroll = null;
+    document.documentElement.style.scrollBehavior = "";
+  };
+  const cancel = () => {
+    if (scrollToken !== token) return;
+    scrollToken += 1;
+    cancelAnimationFrame(scrollFrame);
+    detach();
+  };
+  stopScroll = cancel;
+  window.addEventListener("wheel", cancel, { passive: true });
+  window.addEventListener("touchmove", cancel, { passive: true });
+  window.addEventListener("keydown", cancel);
+  const tick = (now) => {
+    if (token !== scrollToken) return;
+    const t = Math.min(1, (now - started) / duration);
+    const eased = glide
+      ? t * t * t * (t * (t * 6 - 15) + 10)
+      : (1 - Math.cos(Math.PI * t)) / 2;
+    window.scrollTo({ top: start + distance * eased, behavior: "auto" });
+    if (t < 1) scrollFrame = requestAnimationFrame(tick);
+    else detach();
+  };
+  cancelAnimationFrame(scrollFrame);
+  scrollFrame = requestAnimationFrame(tick);
+}
+
+export default function App() {
+  const [progress, setProgress] = useState(0);
+  const [navAway, setNavAway] = useState(false);
+
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stage = document.getElementById("story");
+    const heroCopy = document.querySelector(".hero-copy");
+    const marquee = document.querySelector(".marquee");
+    const glow = document.querySelector(".home-glow");
+    const light = document.querySelector(".story-light");
+    const mark = document.querySelector(".mark-scene");
+    const chapters = [...document.querySelectorAll(".story-copy")];
+    const sticky = stage?.querySelector(".stage-sticky");
+    const work = document.querySelector(".work");
+    const workGrid = work?.querySelector(".work-grid");
+    if (stage) stage.style.height = "";
+    if (work) {
+      work.style.marginTop = "";
+      work.style.opacity = "";
+      work.style.filter = "";
+      work.style.transform = "";
+      work.style.pointerEvents = "";
+    }
+    if (workGrid) {
+      workGrid.style.opacity = "";
+      workGrid.style.filter = "";
+    }
+    if (mark) mark.style.filter = "";
+    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+    const phase = (value, start, end) => {
+      const t = clamp((value - start) / (end - start), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+    const ranges = [
+      [0.08, 0.2, 0.32, 0.42],
+      [0.36, 0.46, 0.56, 0.66],
+      [0.6, 0.7, 0.78, 0.88],
+      [0.82, 0.92, 1.05, 1.2],
+    ];
+    const markKeys = [
+      { at: 0, x: 0.5, y: 0.72 },
+      { at: 0.2, x: 0.5, y: 0.55 },
+      { at: 0.34, x: 0.5, y: 0.55 },
+      { at: 0.46, x: 0.38, y: 0.5 },
+      { at: 0.58, x: 0.38, y: 0.5 },
+      { at: 0.7, x: 0.62, y: 0.5 },
+      { at: 0.82, x: 0.62, y: 0.5 },
+      { at: 0.93, x: 0.5, y: 0.44 },
+      { at: 1, x: 0.5, y: 0.44 },
+    ];
+    const slots = [
+      { left: "50%", right: "auto", tx: "-50%", top: "27%", width: "min(620px, 58vw)", align: "center" },
+      { left: "auto", right: "14vw", tx: "0", top: "48%", width: "min(420px, 30vw)", align: "left" },
+      { left: "14vw", right: "auto", tx: "0", top: "48%", width: "min(420px, 30vw)", align: "left" },
+      { left: "50%", right: "auto", tx: "-50%", top: "71%", width: "min(620px, 56vw)", align: "center" },
+    ];
+    const along = (keys, key, value) => {
+      let index = 1;
+      while (index < keys.length && keys[index].at < value) index += 1;
+      const from = keys[index - 1];
+      const to = keys[Math.min(index, keys.length - 1)];
+      const t = from.at === to.at ? 1 : phase(value, from.at, to.at);
+      return from[key] + (to[key] - from[key]) * t;
+    };
+    let frame = 0;
+
+    const apply = () => {
+      frame = 0;
+      const away = window.scrollY > 32;
+      setNavAway((value) => (value === away ? value : away));
+      if (reduce.matches || !stage) {
+        setProgress(0);
+        return;
+      }
+      const total = stage.offsetHeight - window.innerHeight;
+      const passed = clamp(-stage.getBoundingClientRect().top, 0, Math.max(total, 1));
+      const next = total > 0 ? passed / total : 0;
+      setProgress(next);
+
+      const heroFade = phase(next, 0.04, 0.2);
+      heroCopy.style.opacity = String(1 - heroFade);
+      heroCopy.style.filter = heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`;
+      heroCopy.style.transform = `translate3d(-50%, calc(-54% + ${-72 * heroFade}px), 0) scale(${1 - 0.08 * heroFade})`;
+      heroCopy.style.pointerEvents = heroFade > 0.92 ? "none" : "auto";
+      marquee.style.opacity = String(1 - heroFade);
+      marquee.style.transform = `translate3d(0, ${18 * heroFade}px, 0)`;
+
+      glow.style.opacity = String(1 - phase(next, 0.12, 0.34));
+      const presence = phase(next, 0.1, 0.28) * (1 - phase(next, 0.9, 1));
+      light.style.opacity = String(0.78 * presence);
+      mark.style.opacity = String(phase(next, 0.12, 0.26) * (1 - phase(next, 0.9, 1)));
+
+      const wide = window.innerWidth > 900;
+      if (wide) {
+        const stageW = sticky?.clientWidth || window.innerWidth;
+        const modelW = Math.min(280, stageW * 0.26);
+        const textW = Math.min(420, stageW * 0.3);
+        const gap = 112;
+        const side = Math.max(88, (stageW - textW - gap - modelW) / 2);
+        const modelLeftX = (side + modelW / 2) / stageW;
+        markKeys[3].x = modelLeftX;
+        markKeys[4].x = modelLeftX;
+        markKeys[5].x = 1 - modelLeftX;
+        markKeys[6].x = 1 - modelLeftX;
+        slots[1] = { left: "auto", right: `${side}px`, tx: "0", top: "50%", width: `${textW}px`, align: "left" };
+        slots[2] = { left: `${side}px`, right: "auto", tx: "0", top: "50%", width: `${textW}px`, align: "left" };
+      }
+      const markX = wide ? along(markKeys, "x", next) : 0.5;
+      let markY = wide ? along(markKeys, "y", next) : 0.5;
+      let mobileSlot = null;
+      if (!wide && sticky) {
+        const gap = 12;
+        const modelH = mark.offsetHeight || 160;
+        const textH = Math.max(160, ...chapters.map((chapter) => chapter.offsetHeight));
+        const marqueeH = marquee?.offsetHeight || 0;
+        const header = 76;
+        const group = textH + gap + modelH;
+        const room = sticky.clientHeight - header - marqueeH;
+        const top = header + Math.max(12, (room - group) / 2);
+        const textCenter = top + textH / 2;
+        const modelCenter = top + textH + gap + modelH / 2;
+        markY = modelCenter / sticky.clientHeight;
+        mark.style.top = `${modelCenter}px`;
+        mobileSlot = {
+          left: "50%",
+          right: "auto",
+          tx: "-50%",
+          top: `${textCenter}px`,
+          width: "min(640px, calc(100% - 40px))",
+          align: "center",
+        };
+      } else {
+        mark.style.top = `${markY * 100}%`;
+      }
+      mark.style.left = `${markX * 100}%`;
+      mark.style.transform = "translate(-50%, -50%)";
+      mark.style.filter = "none";
+      if (sticky) {
+        light.style.transform = `translate3d(${(markX - 0.5) * sticky.clientWidth}px, ${(markY - 0.5) * sticky.clientHeight}px, 0)`;
+      }
+
+      chapters.forEach((chapter, index) => {
+        const [startIn, endIn, startOut, endOut] = ranges[index];
+        const shown = phase(next, startIn, endIn);
+        const hidden = index === chapters.length - 1 ? 0 : phase(next, startOut, endOut);
+        const opacity = shown * (1 - hidden);
+        const shift = (1 - shown) * 48 - 64 * hidden;
+        const scale = 0.96 + 0.04 * shown - 0.03 * hidden;
+        const blur = (1 - shown + hidden) * 6;
+        const slot = wide
+          ? slots[index]
+          : mobileSlot || { left: "50%", right: "auto", tx: "-50%", top: "42%", width: "min(640px, calc(100% - 40px))", align: "center" };
+        chapter.style.opacity = String(opacity);
+        chapter.style.filter = blur < 0.3 ? "none" : `blur(${blur}px)`;
+        chapter.style.left = slot.left;
+        chapter.style.right = slot.right;
+        chapter.style.top = slot.top;
+        chapter.style.width = slot.width;
+        chapter.style.textAlign = slot.align;
+        chapter.style.transform = `translate3d(${slot.tx}, calc(-50% + ${shift}px), 0) scale(${scale})`;
+      });
+    };
+
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(apply);
+    };
+    if (document.activeElement?.closest?.(".topbar")) document.activeElement.blur();
+    apply();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    reduce.addEventListener("change", onScroll);
+
+    const track = document.querySelector(".marquee-track");
+    const loopSet = track?.querySelector(".marquee-set");
+    let offset = 0;
+    let lastTick = performance.now();
+    let ticker = 0;
+    const speed = 39;
+    const tick = (now) => {
+      const dt = Math.min(64, now - lastTick);
+      lastTick = now;
+      if (!reduce.matches && loopSet && track) {
+        const distance = loopSet.offsetWidth;
+        if (distance > 0) {
+          offset = (offset + (speed * dt) / 1000) % distance;
+          track.style.transform = `translate3d(${-offset}px, 0, 0)`;
+        }
+      }
+      ticker = requestAnimationFrame(tick);
+    };
+    ticker = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(ticker);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      reduce.removeEventListener("change", onScroll);
+    };
+  }, []);
+
+  useEffect(() => {
+    const nodes = document.querySelectorAll(".reveal, .line-reveal, .fade-in, .chip-reveal");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduce.matches) return undefined;
+    const reveal = (entries, obs) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-in");
+        obs.unobserve(entry.target);
+      });
+    };
+    const observer = new IntersectionObserver(reveal, { threshold: 0.18, rootMargin: "0px 0px -8% 0px" });
+    const early = new IntersectionObserver(reveal, { threshold: 0, rootMargin: "0px 0px 18% 0px" });
+    nodes.forEach((node) => {
+      (node.matches(".layout-offset, .layout-wide, .impact-list .reveal:nth-child(n + 3)") ? early : observer).observe(node);
+    });
+    return () => {
+      observer.disconnect();
+      early.disconnect();
+    };
+  }, []);
+
+  const go = (id) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    smoothScrollTo(target.getBoundingClientRect().top + window.scrollY);
+  };
+  const goReach = () => {
+    const target = document.getElementById("reach");
+    if (!target) return;
+    smoothScrollTo(target.getBoundingClientRect().top + window.scrollY - 96, true);
+  };
+  const retainKeyboardFocus = (event) => {
+    if (event.button === 0) event.preventDefault();
+  };
+  const goAbout = () => {
+    const stage = document.getElementById("story");
+    if (!stage) return;
+    const compact = window.matchMedia("(max-width: 900px), (prefers-reduced-motion: reduce)").matches;
+    if (compact) {
+      smoothScrollTo(stage.getBoundingClientRect().top + window.scrollY);
+      return;
+    }
+    const total = stage.offsetHeight - window.innerHeight;
+    const top = stage.getBoundingClientRect().top + window.scrollY;
+    smoothScrollTo(top + total * 0.26);
+  };
+
+  return (
+    <>
+      <div className="grid" />
+      <header className={`topbar${navAway ? " is-away" : ""}`}>
+        <div className="logo-slot">
+          <a
+            className="logo"
+            href="#top"
+            aria-label="Mikhail Myslitskiy, home"
+            onClick={(event) => {
+              event.preventDefault();
+              smoothScrollTo(0);
+            }}
+          >
+            <Mark />
+          </a>
+          <span className="logo-slot-size" aria-hidden="true">
+            Get in touch
+            <Arrow />
+          </span>
+        </div>
+        <nav className="nav-pill" aria-label="Main navigation">
+          <button type="button" onMouseDown={retainKeyboardFocus} onClick={goAbout}>About</button>
+          <button type="button" onMouseDown={retainKeyboardFocus} onClick={() => go("work")}>Work</button>
+          <button type="button" onMouseDown={retainKeyboardFocus} onClick={goReach}>Contact</button>
+        </nav>
+        <button className="topbar-cta" type="button" onMouseDown={retainKeyboardFocus} onClick={goReach}>
+          Get in touch
+          <Arrow />
+        </button>
+      </header>
+      <div className="topbar-blur" aria-hidden="true" />
+
+      <aside className="rail" aria-label="Contact links">
+        <ContactIcon label="Email" href={contact.email ? `mailto:${contact.email}` : ""}>
+          <IconMail />
+        </ContactIcon>
+        <ContactIcon label="LinkedIn" href={contact.linkedin}>
+          <IconIn />
+        </ContactIcon>
+      </aside>
+
+      <main id="top">
+        <section className="stage" id="story">
+          <div className="stage-sticky">
+            <div className="home-glow" aria-hidden="true" />
+            <div className="story-light" aria-hidden="true" />
+            <div className="hero-copy">
+              <h1 aria-label="I’m Mikhail, a designer.">
+                <span className="hero-line">
+                  <span>I’m Mikhail,</span>
+                </span>
+                <span className="hero-line">
+                  <span>
+                    <em>a designer.</em>
+                  </span>
+                </span>
+              </h1>
+              <p>
+                Senior Product Designer. Six years across products, design systems, and interfaces — B2B and B2C.
+                Currently at LUKOIL.
+              </p>
+              <button className="btn" type="button" onClick={goReach}>
+                Get in touch
+              </button>
+            </div>
+            <GlassMark />
+            {story.map((item) => (
+              <div className="story-copy" key={item.accent}>
+                <h2>
+                  {item.lead}
+                  <br />
+                  <em>{item.accent}</em>
+                </h2>
+                <p>{item.body}</p>
+              </div>
+            ))}
+            <div className="marquee" aria-hidden="true">
+              <div className="marquee-track">
+                {[0, 1].map((copy) => (
+                  <div className="marquee-set" key={copy}>
+                    {[0, 1, 2].map((repeat) =>
+                      clients.map((logo) => (
+                        <span className="marquee-logo" key={`${copy}-${repeat}-${logo.name}`}>
+                          <img src={logo.src} alt={logo.name} />
+                        </span>
+                      )),
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="work" id="work">
+          <div className="work-head">
+            <h2>
+              Selected <em>work</em>
+            </h2>
+            <p>Selected projects / 01 to 04</p>
+          </div>
+          <div className="work-grid">
+            {projects.map((project) => (
+              <WorkCard project={project} key={project.id} />
+            ))}
+          </div>
+        </section>
+
+        <section className="impact" id="impact" aria-label="Impact">
+          <div className="impact-head">
+            <h2>
+              In the <em>work.</em>
+            </h2>
+          </div>
+          <ul className="impact-list">
+            {impact.map((item) => (
+              <li className="reveal" key={item.label}>
+                <p className="impact-value">{item.value}</p>
+                <div>
+                  <p className="impact-label">{item.label}</p>
+                  <p className="impact-detail">{item.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="tools" aria-label="Tools">
+          <div className="tools-head">
+            <h2>
+              The <em>craft.</em>
+            </h2>
+          </div>
+          <div className="tools-groups">
+            {toolGroups.map((group) => (
+              <article key={group.title}>
+                <h3>{group.title}</h3>
+                <ul className="chip-reveal">
+                  {group.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="contact" id="contact">
+          <h2 className="line-reveal" aria-label="Looking for your next designer?">
+            <span className="mask-line">
+              <span>Looking for your</span>
+            </span>
+            <span className="mask-line">
+              <span>
+                <em>next designer?</em>
+              </span>
+            </span>
+          </h2>
+          <p className="fade-in">
+            I’m open to new opportunities in product design, UX, and design systems — with a team building meaningful products. If you want a designer who thinks in systems and cares about the details, let’s connect.
+          </p>
+          <div className="contact-links fade-in" id="reach">
+            <p className="contact-prompt">Get in touch</p>
+            <ContactLine label="Email" href={contact.email ? `mailto:${contact.email}` : ""} icon={<IconMail />} />
+            <ContactLine label="LinkedIn" href={contact.linkedin} icon={<IconIn />} />
+          </div>
+          <p className="wordmark line-reveal" aria-hidden="true">
+            <span className="mask-line">
+              <span>Mikhail</span>
+            </span>
+          </p>
+          <footer>
+            <span>© 2026 Mikhail Myslitskiy</span>
+            <span>Designed with curiosity and intention.</span>
+          </footer>
+        </section>
+      </main>
+    </>
+  );
+}
+
+function ContactIcon({ label, href, children }) {
+  if (!href) {
+    return (
+      <span className="rail-btn is-placeholder" title={`${label} is not public yet`}>
+        {children}
+        <span className="sr-only">{label}, not added yet</span>
+      </span>
+    );
+  }
+  return (
+    <a className="rail-btn" href={href} aria-label={label} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
+      {children}
+    </a>
+  );
+}
+
+function ContactLine({ label, href, icon }) {
+  if (!href) {
+    return (
+      <span className="line-link is-placeholder">
+        {icon}
+        {label}
+      </span>
+    );
+  }
+  return (
+    <a className="line-link" href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
+      {icon}
+      {label}
+    </a>
+  );
+}
