@@ -288,6 +288,11 @@ function GlassMark() {
       visible = entry.isIntersecting;
     });
     visibility.observe(wrap);
+    let alive = true;
+    renderer.compileAsync(scene, camera).then(() => {
+      if (!alive) return;
+      renderer.render(scene, camera);
+    });
     const loop = (now) => {
       frame = requestAnimationFrame(loop);
       const faded = wrap.style.opacity;
@@ -308,6 +313,7 @@ function GlassMark() {
     frame = requestAnimationFrame(loop);
 
     return () => {
+      alive = false;
       cancelAnimationFrame(frame);
       visibility.disconnect();
       observer.disconnect();
