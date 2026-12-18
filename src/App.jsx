@@ -262,10 +262,20 @@ function GlassMark() {
 
     const modelWidth = 2.3;
     const modelHeight = size.y * fitted;
+    let lastW = 0;
+    let lastH = 0;
+    let lastRatio = 0;
     const fit = () => {
-      const { width, height } = wrap.getBoundingClientRect();
+      const rect = wrap.getBoundingClientRect();
+      const width = Math.round(rect.width);
+      const height = Math.round(rect.height);
+      const ratio = pixelRatio();
       if (width < 1 || height < 1) return;
-      renderer.setPixelRatio(pixelRatio());
+      if (width === lastW && height === lastH && ratio === lastRatio) return;
+      lastW = width;
+      lastH = height;
+      lastRatio = ratio;
+      renderer.setPixelRatio(ratio);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       const fov = THREE.MathUtils.degToRad(camera.fov);
@@ -289,6 +299,19 @@ function GlassMark() {
     });
     visibility.observe(wrap);
     let alive = true;
+    let scrolling = false;
+    let scrollTimer = 0;
+    const markScrolling = () => {
+      if (!compact) return;
+      scrolling = true;
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        scrolling = false;
+        last = performance.now();
+      }, 160);
+    };
+    window.addEventListener("scroll", markScrolling, { passive: true });
+    window.addEventListener("touchmove", markScrolling, { passive: true });
     renderer.compileAsync(scene, camera).then(() => {
       if (!alive) return;
       renderer.render(scene, camera);
@@ -296,7 +319,7 @@ function GlassMark() {
     const loop = (now) => {
       frame = requestAnimationFrame(loop);
       const faded = wrap.style.opacity;
-      const hidden = document.hidden || !visible || (faded !== "" && Number(faded) < 0.02);
+      const hidden = document.hidden || !visible || scrolling || (faded !== "" && Number(faded) < 0.02);
       if (hidden) {
         last = now;
         return;
@@ -314,6 +337,9 @@ function GlassMark() {
 
     return () => {
       alive = false;
+      window.clearTimeout(scrollTimer);
+      window.removeEventListener("scroll", markScrolling);
+      window.removeEventListener("touchmove", markScrolling);
       cancelAnimationFrame(frame);
       visibility.disconnect();
       observer.disconnect();
@@ -517,11 +543,13 @@ export default function App() {
     };
     let frame = 0;
     let marqueeDistance = 0;
-    const mobileLayout = { modelH: 160, textH: 160, marqueeH: 0 };
+    const mobileLayout = { modelH: 160, textH: 160, marqueeH: 0, stickyH: 0, stickyW: 0 };
     const measureMobile = () => {
       mobileLayout.modelH = mark?.offsetHeight || 160;
       mobileLayout.textH = Math.max(160, ...chapters.map((chapter) => chapter.offsetHeight || 0));
       mobileLayout.marqueeH = marquee?.offsetHeight || 0;
+      mobileLayout.stickyH = sticky?.clientHeight || 0;
+      mobileLayout.stickyW = sticky?.clientWidth || 0;
       marqueeDistance = document.querySelector(".marquee-set")?.offsetWidth || 0;
     };
     measureMobile();
@@ -573,11 +601,11 @@ export default function App() {
         const marqueeH = mobileLayout.marqueeH;
         const header = 76;
         const group = textH + gap + modelH;
-        const room = sticky.clientHeight - header - marqueeH;
+        const room = mobileLayout.stickyH - header - marqueeH;
         const top = header + Math.max(12, (room - group) / 2);
         const textCenter = top + textH / 2;
         const modelCenter = top + textH + gap + modelH / 2;
-        markY = modelCenter / sticky.clientHeight;
+        markY = modelCenter / (mobileLayout.stickyH || 1);
         mark.style.top = `${modelCenter}px`;
         mobileSlot = {
           left: "50%",
@@ -594,7 +622,9 @@ export default function App() {
       mark.style.transform = "translate(-50%, -50%)";
       mark.style.filter = "none";
       if (sticky) {
-        light.style.transform = `translate3d(${(markX - 0.5) * sticky.clientWidth}px, ${(markY - 0.5) * sticky.clientHeight}px, 0)`;
+        const lightBoxW = wide ? sticky.clientWidth : mobileLayout.stickyW;
+        const lightBoxH = wide ? sticky.clientHeight : mobileLayout.stickyH;
+        light.style.transform = `translate3d(${(markX - 0.5) * lightBoxW}px, ${(markY - 0.5) * lightBoxH}px, 0)`;
       }
 
       chapters.forEach((chapter, index) => {
