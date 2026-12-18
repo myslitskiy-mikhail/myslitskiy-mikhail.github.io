@@ -575,13 +575,17 @@ export default function App() {
     };
     measureMobile();
 
+    const scrollTop = () => window.visualViewport?.pageTop ?? window.scrollY;
+    let viewportWidth = window.innerWidth;
+
     const apply = () => {
       frame = 0;
-      const away = window.scrollY > 32;
+      const top = scrollTop();
+      const away = top > 32;
       if (topbar && topbar.classList.contains("is-away") !== away) topbar.classList.toggle("is-away", away);
       if (reduce.matches || !stage) return;
       const total = stageHeight - (mobileLayout.stickyH || window.innerHeight);
-      const passed = clamp(window.scrollY - stageTop, 0, Math.max(total, 1));
+      const passed = clamp(top - stageTop, 0, Math.max(total, 1));
       const next = total > 0 ? passed / total : 0;
       const setStyle = (element, property, value) => {
         if (element.style[property] !== value) element.style[property] = value;
@@ -678,6 +682,9 @@ export default function App() {
       if (!frame) frame = requestAnimationFrame(apply);
     };
     const onResize = () => {
+      const width = window.innerWidth;
+      if (width <= 900 && width === viewportWidth) return;
+      viewportWidth = width;
       measureMobile();
       onScroll();
     };
