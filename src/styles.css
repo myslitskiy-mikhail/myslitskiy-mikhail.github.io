@@ -226,13 +226,9 @@ main { position: relative; z-index: 2; overflow-x: clip; }
 
 .stage { height: 760vh; height: 760svh; }
 .stage-hero {
-  position: sticky;
-  top: 0;
+  position: absolute;
+  inset: 0;
   z-index: 3;
-  height: 100vh;
-  height: 100svh;
-  margin-bottom: -100vh;
-  margin-bottom: -100svh;
   pointer-events: none;
 }
 .stage-sticky {
@@ -253,7 +249,6 @@ main { position: relative; z-index: 2; overflow-x: clip; }
   margin: 0;
   text-align: center;
   pointer-events: auto;
-  will-change: transform, opacity, filter;
 }
 .stage h1, .story-copy h2, .work h2, .about h2, .approach h2, .impact h2, .tools h2, .contact h2 {
   margin: 0;
@@ -344,7 +339,15 @@ em {
   border-top: 1px solid var(--line);
   mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
 }
-.marquee-track { display: flex; width: max-content; }
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll linear infinite;
+}
+@keyframes marquee-scroll {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
 .marquee-set { display: flex; flex: none; flex-wrap: nowrap; align-items: center; }
 .marquee-logo {
   display: flex;
@@ -815,10 +818,7 @@ em {
     mask-image: linear-gradient(#000 0%, #000 96%, transparent 100%);
   }
   .home-glow { top: -10svh; height: 120svh; }
-  .hero-copy {
-    width: calc(100% - 40px);
-    will-change: transform, opacity, filter;
-  }
+  .hero-copy { width: calc(100% - 40px); }
   .story-copy { top: 27%; width: calc(100% - 48px); will-change: transform, opacity, filter; }
   .mark-scene { width: 230px; height: 180px; }
   .stage-sticky,
@@ -861,7 +861,7 @@ em {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .stage { height: auto; }
-  .stage-hero { position: relative; height: auto; margin-bottom: 0; pointer-events: auto; }
+  .stage-hero { position: relative; inset: auto; height: auto; margin-bottom: 0; overflow: visible; pointer-events: auto; }
   .stage-sticky { position: relative; height: auto; display: block; padding: 120px 20px 40px; overflow: visible; }
   .hero-copy, .story-copy {
     position: relative;

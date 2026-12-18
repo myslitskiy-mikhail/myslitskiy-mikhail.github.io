@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Lenis from "lenis";
 import * as THREE from "three";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
@@ -444,125 +445,50 @@ function WorkCard({ project }) {
   );
 }
 
-let scrollToken = 0;
-let scrollFrame = 0;
-let stopScroll = null;
-let wheelTarget = 0;
-let wheelExpect = 0;
-let wheelFrame = 0;
-let wheelDriving = false;
+let pageLenis = null;
 
-function stopWheelGlide() {
-  if (wheelFrame) cancelAnimationFrame(wheelFrame);
-  wheelFrame = 0;
-  wheelTarget = window.scrollY;
-  wheelExpect = window.scrollY;
+function easeOutQuart(t) {
+  return 1 - (1 - t) ** 4;
 }
 
-function maxPageScroll() {
-  return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-}
-
-function glideWheel() {
-  const max = maxPageScroll();
-  wheelTarget = Math.max(0, Math.min(wheelTarget, max));
-  const current = window.scrollY;
-  const delta = wheelTarget - current;
-  if (Math.abs(delta) < 0.5) {
-    wheelDriving = true;
-    wheelExpect = wheelTarget;
-    window.scrollTo(0, wheelTarget);
-    wheelDriving = false;
-    wheelFrame = 0;
-    return;
-  }
-  const next = current + delta * 0.04;
-  wheelExpect = next;
-  wheelDriving = true;
-  window.scrollTo(0, next);
-  wheelDriving = false;
-  wheelFrame = requestAnimationFrame(glideWheel);
-}
-
-let lastWheelAt = 0;
-
-function wheelPixels(event) {
-  if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return 0;
-  if (event.webkitDirectionInvertedFromDevice) return 0;
-  const now = performance.now();
-  const gap = now - lastWheelAt;
-  lastWheelAt = now;
-  const fractional = Math.abs(event.deltaY % 1) > 0.01;
-  if (event.deltaMode === 0 && fractional && Math.abs(event.deltaY) < 30) return 0;
-  if (!event.deltaY) return 0;
-  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * window.innerHeight * 0.9;
-  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 40;
-  if (gap > 45 && Math.abs(event.deltaY) < 40) return Math.sign(event.deltaY) * 110;
-  return event.deltaY;
-}
-
-function onNotchWheel(event) {
-  const delta = wheelPixels(event);
-  if (!delta) return;
-  event.preventDefault();
-  stopScroll?.();
-  if (!wheelFrame) wheelTarget = window.scrollY;
-  wheelTarget = Math.max(0, Math.min(maxPageScroll(), wheelTarget + delta));
-  if (!wheelFrame) wheelFrame = requestAnimationFrame(glideWheel);
-}
-
-function smoothScrollTo(top, glide = false) {
-  stopWheelGlide();
-  stopScroll?.();
+function smoothScrollTo(top) {
   const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
   const target = Math.max(0, Math.min(top, max));
-  const start = window.scrollY;
-  const distance = target - start;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce || Math.abs(distance) < 1) {
+  if (!pageLenis) {
     window.scrollTo({ top: target, behavior: "auto" });
     return;
   }
-  const root = document.documentElement;
-  root.style.scrollBehavior = "auto";
-  const token = ++scrollToken;
-  const span = Math.abs(distance);
-  const duration = glide
-    ? Math.min(3600, Math.max(900, span * 0.48))
-    : Math.min(1800, Math.max(720, span * 0.22));
-  const started = performance.now();
-  const detach = () => {
-    window.removeEventListener("wheel", cancel);
-    window.removeEventListener("touchmove", cancel);
-    window.removeEventListener("keydown", cancel);
-    if (stopScroll === cancel) stopScroll = null;
-    document.documentElement.style.scrollBehavior = "";
-  };
-  const cancel = () => {
-    if (scrollToken !== token) return;
-    scrollToken += 1;
-    cancelAnimationFrame(scrollFrame);
-    detach();
-  };
-  stopScroll = cancel;
-  window.addEventListener("wheel", cancel, { passive: true });
-  window.addEventListener("touchmove", cancel, { passive: true });
-  window.addEventListener("keydown", cancel);
-  const tick = (now) => {
-    if (token !== scrollToken) return;
-    const t = Math.min(1, (now - started) / duration);
-    const eased = glide
-      ? t * t * t * (t * (t * 6 - 15) + 10)
-      : (1 - Math.cos(Math.PI * t)) / 2;
-    window.scrollTo({ top: start + distance * eased, behavior: "auto" });
-    if (t < 1) scrollFrame = requestAnimationFrame(tick);
-    else detach();
-  };
-  cancelAnimationFrame(scrollFrame);
-  scrollFrame = requestAnimationFrame(tick);
+  pageLenis.scrollTo(target, {
+    immediate: reduce,
+    force: true,
+    duration: 1.15,
+    easing: easeOutQuart,
+  });
 }
 
 export default function App() {
+  useEffect(() => {
+    const lenis = new Lenis({
+      lerp: 0.085,
+      smoothWheel: true,
+      syncTouch: false,
+      respectReducedMotion: true,
+      autoRaf: true,
+    });
+    pageLenis = lenis;
+    const releaseScrollbar = () => {
+      if (lenis.isScrolling !== "smooth") return;
+      if (Math.abs(window.scrollY - lenis.animatedScroll) <= 2) return;
+      lenis.scrollTo(window.scrollY, { immediate: true, force: true });
+    };
+    window.addEventListener("scroll", releaseScrollbar, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", releaseScrollbar);
+      lenis.destroy();
+      if (pageLenis === lenis) pageLenis = null;
+    };
+  }, []);
 
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -654,15 +580,14 @@ export default function App() {
       mobileLayout.stickyW = sticky?.clientWidth || 0;
       heroScreenH = stage?.querySelector(".stage-hero")?.offsetHeight || 0;
       marqueeDistance = document.querySelector(".marquee-set")?.offsetWidth || 0;
+      const track = document.querySelector(".marquee-track");
+      if (track && marqueeDistance > 0) track.style.animationDuration = `${marqueeDistance / 39}s`;
     };
-    const heroScreen = stage?.querySelector(".stage-hero");
     let lockedWidth = -1;
     const lockPhoneScreen = () => {
-      if (!stage || !heroScreen || !sticky) return;
+      if (!stage || !sticky) return;
       if (reduce.matches || window.innerWidth > 900) {
         stage.style.height = "";
-        heroScreen.style.height = "";
-        heroScreen.style.marginBottom = "";
         sticky.style.height = "";
         lockedWidth = -1;
         return;
@@ -673,8 +598,6 @@ export default function App() {
       const lift = 16;
       mobileLayout.viewH = screen;
       stage.style.height = `${Math.round(screen * 7.6)}px`;
-      heroScreen.style.height = `${screen - lift}px`;
-      heroScreen.style.marginBottom = `-${screen - lift}px`;
       sticky.style.height = `${screen - lift}px`;
     };
     lockPhoneScreen();
@@ -822,57 +745,13 @@ export default function App() {
       onScroll();
     });
 
-    const track = document.querySelector(".marquee-track");
-    const loopSet = track?.querySelector(".marquee-set");
-    let offset = 0;
-    let lastTick = performance.now();
-    let ticker = 0;
-    const speed = 39;
-    const tick = (now) => {
-      const dt = Math.min(64, now - lastTick);
-      lastTick = now;
-      if (!reduce.matches && loopSet && track && marqueeDistance > 0) {
-        offset = (offset + (speed * dt) / 1000) % marqueeDistance;
-        track.style.transform = `translate3d(${-offset}px, 0, 0)`;
-      }
-      ticker = requestAnimationFrame(tick);
-    };
-    ticker = requestAnimationFrame(tick);
-
-    const syncWheel = () => {
-      if (wheelDriving) return;
-      if (wheelFrame && Math.abs(window.scrollY - wheelExpect) > 1) {
-        stopWheelGlide();
-        return;
-      }
-      if (!wheelFrame) wheelTarget = window.scrollY;
-    };
-    const trackWheel = () => {
-      if (reduce.matches) {
-        window.removeEventListener("wheel", onNotchWheel, { capture: true });
-        stopWheelGlide();
-        return;
-      }
-      window.addEventListener("wheel", onNotchWheel, { passive: false, capture: true });
-    };
-    trackWheel();
-    reduce.addEventListener("change", trackWheel);
-    window.addEventListener("scroll", syncWheel, { passive: true });
-    window.addEventListener("touchstart", stopWheelGlide, { passive: true });
-
     return () => {
       alive = false;
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(ticker);
       if (dampFrame) cancelAnimationFrame(dampFrame);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("scroll", syncWheel);
       window.removeEventListener("resize", onResize);
-      window.removeEventListener("wheel", onNotchWheel, { capture: true });
-      window.removeEventListener("touchstart", stopWheelGlide);
       reduce.removeEventListener("change", onScroll);
-      reduce.removeEventListener("change", trackWheel);
-      stopWheelGlide();
     };
   }, []);
 
@@ -906,7 +785,7 @@ export default function App() {
   const goReach = () => {
     const target = document.getElementById("reach");
     if (!target) return;
-    smoothScrollTo(target.getBoundingClientRect().top + window.scrollY - 96, true);
+    smoothScrollTo(target.getBoundingClientRect().top + window.scrollY - 96);
   };
   const retainKeyboardFocus = (event) => {
     if (event.button === 0) event.preventDefault();
@@ -968,44 +847,44 @@ export default function App() {
 
       <main id="top">
         <section className="stage" id="story">
-          <div className="stage-hero">
-            <div className="home-glow" aria-hidden="true" />
-            <div className="hero-copy">
-              <h1 aria-label="I’m Mikhail, a designer.">
-                <span className="hero-line">
-                  <span>I’m Mikhail,</span>
-                </span>
-                <span className="hero-line">
-                  <span>
-                    <em>a designer.</em>
+          <div className="stage-sticky">
+            <div className="stage-hero">
+              <div className="home-glow" aria-hidden="true" />
+              <div className="hero-copy">
+                <h1 aria-label="I’m Mikhail, a designer.">
+                  <span className="hero-line">
+                    <span>I’m Mikhail,</span>
                   </span>
-                </span>
-              </h1>
-              <p>
-                Senior Product Designer. Six years across products, design systems, and interfaces — B2B and B2C.
-                Currently at LUKOIL.
-              </p>
-              <button className="btn" type="button" onClick={goReach}>
-                Get in touch
-              </button>
-            </div>
-            <div className="marquee" aria-hidden="true">
-              <div className="marquee-track">
-                {[0, 1].map((copy) => (
-                  <div className="marquee-set" key={copy}>
-                    {[0, 1, 2].map((repeat) =>
-                      clients.map((logo) => (
-                        <span className="marquee-logo" key={`${copy}-${repeat}-${logo.name}`}>
-                          <img src={logo.src} alt={logo.name} />
-                        </span>
-                      )),
-                    )}
-                  </div>
-                ))}
+                  <span className="hero-line">
+                    <span>
+                      <em>a designer.</em>
+                    </span>
+                  </span>
+                </h1>
+                <p>
+                  Senior Product Designer. Six years across products, design systems, and interfaces — B2B and B2C.
+                  Currently at LUKOIL.
+                </p>
+                <button className="btn" type="button" onClick={goReach}>
+                  Get in touch
+                </button>
+              </div>
+              <div className="marquee" aria-hidden="true">
+                <div className="marquee-track">
+                  {[0, 1].map((copy) => (
+                    <div className="marquee-set" key={copy}>
+                      {[0, 1, 2].map((repeat) =>
+                        clients.map((logo) => (
+                          <span className="marquee-logo" key={`${copy}-${repeat}-${logo.name}`}>
+                            <img src={logo.src} alt={logo.name} />
+                          </span>
+                        )),
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-          <div className="stage-sticky">
             <div className="story-light" aria-hidden="true" />
             <GlassMark />
             {story.map((item) => (
