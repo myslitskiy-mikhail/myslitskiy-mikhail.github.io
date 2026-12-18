@@ -577,6 +577,7 @@ export default function App() {
 
     const scrollTop = () => window.visualViewport?.pageTop ?? window.scrollY;
     let viewportWidth = window.innerWidth;
+    let phoneFlow = false;
 
     const apply = () => {
       frame = 0;
@@ -592,7 +593,21 @@ export default function App() {
       };
 
       const wide = window.innerWidth > 900;
-      const heroFade = phase(next, wide ? 0.04 : 0.03, wide ? 0.2 : 0.09);
+      if (!wide) {
+        if (!phoneFlow) {
+          phoneFlow = true;
+          const clear = (el) => {
+            if (!el) return;
+            ["opacity", "filter", "transform", "left", "right", "top", "width", "textAlign", "pointerEvents"].forEach((prop) => {
+              el.style[prop] = "";
+            });
+          };
+          [heroCopy, marquee, glow, light, mark, ...chapters].forEach(clear);
+        }
+        return;
+      }
+      phoneFlow = false;
+      const heroFade = phase(next, 0.04, 0.2);
       setStyle(heroCopy, "opacity", String(1 - heroFade));
       setStyle(heroCopy, "filter", !wide || heroFade < 0.02 ? "none" : `blur(${6 * heroFade}px)`);
       const heroY = -heroHeight * 0.54 - 72 * heroFade;
@@ -842,8 +857,8 @@ export default function App() {
               </button>
             </div>
             <GlassMark />
-            {story.map((item) => (
-              <div className="story-copy" key={item.accent}>
+            {story.map((item, index) => (
+              <div className={`story-copy${index === 0 ? " is-first" : ""}`} key={item.accent}>
                 <h2>
                   {item.lead}
                   <br />
